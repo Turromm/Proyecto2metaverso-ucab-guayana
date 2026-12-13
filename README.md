@@ -47,3 +47,18 @@ npm run servidor
 `POST /registro` crea la cuenta en la tabla `usuarios` y el perfil inicial. El socket está en `/campus`. Las medidas de las salas viven en `shared/src/dimensionesSalas.ts` y el contrato de mensajes en `shared/src/contratoServidor.ts`.
 
 Los imports relativos usan la extensión `.js`. `NodeNext` es la resolución con la que el compilador revisa los tipos, y `npm test` emite el JavaScript en `dist` para ejecutarlo.
+Despliegue de prueba
+Entorno acordado con el equipo: Railway (plan Free con volumen persistente de 0.5 GB, costo $0).
+URL pública de prueba:
+https://proyecto2metaverso-ucab-guayana-production.up.railway.app
+Persistencia SQLite:
+La base de datos vive en datos/campus.sqlite dentro del directorio de trabajo (/app/datos/campus.sqlite en el contenedor, respaldado por un volumen persistente montado en /app/datos).
+Compilación y arranque en el entorno:
+- Compilación: npm install --include=dev && npx tsc -p tsconfig.json --noEmit false --outDir dist
+- Arranque: node dist/server/src/servidor.js (puerto 8080, variable RAILWAY_DEPLOYMENT_OVERLAP_SECONDS=0)
+Verificación de HTTP y WebSocket:
+- Salud HTTP: GET https://proyecto2metaverso-ucab-guayana-production.up.railway.app/salud
+- Cuentas y perfil: POST /registro, POST /sesion y POST /perfil
+- Tiempo real: WebSocket en wss://proyecto2metaverso-ucab-guayana-production.up.railway.app/campus
+Cómo reiniciar el servicio:
+En el panel de Railway, abrir el servicio Proyecto2metaverso-ucab-guayana, entrar a la pestaña Despliegues, abrir el menú de opciones (⋮) del despliegue activo y seleccionar Reiniciar. Al volver a estar en línea, los usuarios y perfiles registrados permanecen disponibles en /app/datos/campus.sqlite.
