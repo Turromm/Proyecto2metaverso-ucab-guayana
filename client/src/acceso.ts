@@ -6,8 +6,8 @@ import {
 } from "../../shared/src/contratoServidor.js";
 
 /**
- * Sesión que conserva el cliente después de registrarse o iniciar sesión.
- * La ficha es opaca: el cliente nunca necesita conocer cómo fue generada.
+- Sesión que conserva el cliente después de registrarse o iniciar sesión.
+- La ficha es opaca: el cliente nunca necesita conocer cómo fue generada.
  */
 export interface SesionCliente {
   readonly usuarioId: number;
@@ -28,10 +28,26 @@ export type ResultadoAcceso =
     };
 
 /**
- * Dirección del servidor del campus durante la ejecución local.
- * Se mantiene centralizada para evitar repetir puertos en la interfaz.
+- Resuelve la URL base del servidor: usa el origen público cuando el cliente
+- se sirve desde el despliegue y conserva 127.0.0.1:8080 en local.
  */
-export const origenServidor = `http://127.0.0.1:${puertoServidor}`;
+function resolverOrigenServidor(): string {
+  if (
+    typeof location !== "undefined" &&
+    (location.protocol === "http:" || location.protocol === "https:") &&
+    location.port !== "4173"
+  ) {
+    return location.origin;
+  }
+
+  return `http://127.0.0.1:${puertoServidor}`;
+}
+
+/**
+- Dirección del servidor del campus.
+- Se mantiene centralizada para evitar repetir puertos en la interfaz.
+ */
+export const origenServidor = resolverOrigenServidor();
 
 /** Comprueba que una respuesta desconocida contiene una cuenta válida. */
 function leerSesion(
@@ -228,8 +244,8 @@ export async function cerrarSesion(
 }
 
 /**
- * Comprueba localmente si una acción protegida dispone de una sesión usable.
- * La validación definitiva siempre corresponde al servidor.
+- Comprueba localmente si una acción protegida dispone de una sesión usable.
+- La validación definitiva siempre corresponde al servidor.
  */
 export function sesionDisponible(
   sesion: SesionCliente | null,

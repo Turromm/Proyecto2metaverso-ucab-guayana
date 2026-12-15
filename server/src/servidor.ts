@@ -1,6 +1,6 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { pathToFileURL } from "node:url";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { crearMensaje, mensajeATexto, textoAMensaje } from "../../shared/src/mensaje.js";
 import { anchoSala, altoSala } from "../../shared/src/dimensionesSalas.js";
 import type { Punto } from "../../shared/src/movimiento.js";
@@ -62,8 +62,8 @@ function rutaDe(url: string | undefined): string {
 }
 
 /**
- * Habilita únicamente los orígenes locales utilizados por el cliente
- * durante la integración del metaverso sin permitir orígenes arbitrarios.
+- Habilita únicamente los orígenes locales utilizados por el cliente
+- durante la integración del metaverso sin permitir orígenes arbitrarios.
  */
 function prepararCors(
   pedido: IncomingMessage,
@@ -97,6 +97,40 @@ function prepararCors(
     "vary",
     "Origin",
   );
+}
+
+// Lee un archivo estático relativo a la raíz del proyecto en ejecución.
+function leerArchivoProyecto(rutaRelativa: string): string | null {
+  const rutasCandidatas = [
+    new URL(`../../../${rutaRelativa}`, import.meta.url),
+    new URL(`../../${rutaRelativa}`, import.meta.url),
+  ];
+
+  for (const ubicacion of rutasCandidatas) {
+    try {
+      const bytes = readFileSync(ubicacion);
+      return new TextDecoder().decode(bytes);
+    } catch {
+      // Prueba la siguiente ruta si cambia la profundidad entre src y dist.
+    }
+  }
+
+  return null;
+}
+
+// Envía HTML o JavaScript compilado para que el cliente cargue desde Railway.
+function responderArchivo(
+  respuesta: ServerResponse,
+  tipoContenido: string,
+  contenido: string,
+): void {
+  respuesta.writeHead(200, {
+    "content-type": `${tipoContenido}; charset=utf-8`,
+    "cache-control": "no-store",
+    connection: "close",
+  });
+
+  respuesta.end(contenido);
 }
 
 // Escribe JSON y evita que el navegador guarde un alta o una ficha.
@@ -637,6 +671,36 @@ if (
       );
 
       return;
+    }
+
+    if (pedido.method === "GET") {
+      if (ruta === "/favicon.ico") {
+        respuesta.writeHead(204);
+        respuesta.end();
+        return;
+      }
+
+      if (ruta === "/" || ruta === "/client/index.html") {
+        const html = leerArchivoProyecto("client/index.html");
+        if (html !== null) {
+          responderArchivo(respuesta, "text/html", html);
+          return;
+        }
+      }
+
+      if (
+        (ruta.startsWith("/dist/client/src/") ||
+          ruta.startsWith("/dist/shared/src/")) &&
+        ruta.endsWith(".js") &&
+        !ruta.includes("..") &&
+        !ruta.includes("\\")
+      ) {
+        const script = leerArchivoProyecto(ruta.slice(1));
+        if (script !== null) {
+          responderArchivo(respuesta, "text/javascript", script);
+          return;
+        }
+      }
     }
 
     if (
