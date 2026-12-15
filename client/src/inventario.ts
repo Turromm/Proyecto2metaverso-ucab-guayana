@@ -1,5 +1,10 @@
-import { rutaPerfil, type PerfilInventario } from "../../shared/src/contratoServidor.js";
-import { validarApariencia } from "../../shared/src/apariencia.js";
+import { rutaApariencia, rutaPerfil, type PerfilInventario } from "../../shared/src/contratoServidor.js";
+import {
+  accesoriosAvatar,
+  coloresAvatar,
+  ropasAvatar,
+  validarApariencia,
+} from "../../shared/src/apariencia.js";
 import { crearMensaje, leerMensaje } from "../../shared/src/mensaje.js";
 import { origenServidor, sesionDisponible, type SesionCliente } from "./acceso.js";
 
@@ -21,8 +26,19 @@ export function leerPerfilInventario(valor: unknown): PerfilInventario | null {
   return { avatar: apariencia.apariencia, monedas: campos.monedas as number, inventario };
 }
 
-// Vincula el panel a la sesión y evita mostrar respuestas de cuentas anteriores.
-export function iniciarInventario(): (sesion: SesionCliente | null) => void {
+// Llena un selector con un catálogo cerrado del avatar, sin opciones libres.
+function llenarOpciones(selector: HTMLSelectElement, valores: readonly string[]): void {
+  selector.replaceChildren();
+  for (const valor of valores) {
+    const opcion = document.createElement("option");
+    opcion.value = valor;
+    opcion.textContent = valor;
+    selector.append(opcion);
+  }
+}
+
+// Vincula el panel a la sesión, permite guardar la apariencia y avisa si el servidor ya no reconoce la ficha.
+export function iniciarInventario(alSesionRechazada: () => void): (sesion: SesionCliente | null) => void {
   const panel = document.querySelector<HTMLElement>("#panelInventario")!;
   const datos = document.querySelector<HTMLElement>("#datosInventario")!;
   const estado = document.querySelector<HTMLElement>("#estadoInventario")!;
@@ -31,8 +47,23 @@ export function iniciarInventario(): (sesion: SesionCliente | null) => void {
   const vacio = document.querySelector<HTMLElement>("#inventarioVacio")!;
   const apariencia = document.querySelector<HTMLElement>("#aparienciaInventario")!;
   const actualizar = document.querySelector<HTMLButtonElement>("#actualizarInventario")!;
+  const formulario = document.querySelector<HTMLFormElement>("#formApariencia")!;
+  const color = document.querySelector<HTMLSelectElement>("#aparienciaColor")!;
+  const ropa = document.querySelector<HTMLSelectElement>("#aparienciaRopa")!;
+  const accesorio = document.querySelector<HTMLSelectElement>("#aparienciaAccesorio")!;
   let sesionActual: SesionCliente | null = null;
   let generacion = 0;
+
+  llenarOpciones(color, coloresAvatar);
+  llenarOpciones(ropa, ropasAvatar);
+  llenarOpciones(accesorio, accesoriosAvatar);
+
+  // Avisa al acceso y corta esta consulta cuando la ficha ya no existe en el proceso.
+  function rechazarSiHaceFalta(solicitud: number, estadoHttp: number): boolean {
+    if (estadoHttp !== 401 || solicitud !== generacion) return false;
+    alSesionRechazada();
+    return true;
+  }
 
   // Vuelve a consultar el perfil para reflejar cambios de monedas, objetos o apariencia.
   async function cargar(): Promise<void> {
@@ -50,6 +81,7 @@ export function iniciarInventario(): (sesion: SesionCliente | null) => void {
         headers: { "content-type": "application/json" },
         body: JSON.stringify(crearMensaje("perfil", String(sesion.usuarioId), "campus", { ficha: sesion.ficha })),
       });
+      if (rechazarSiHaceFalta(solicitud, respuesta.status)) return;
       const mensaje = leerMensaje(await respuesta.json() as unknown);
       const perfil = respuesta.ok && mensaje?.tipo === "perfil" ? leerPerfilInventario(mensaje.carga) : null;
       if (solicitud !== generacion) return;
@@ -63,6 +95,9 @@ export function iniciarInventario(): (sesion: SesionCliente | null) => void {
       }
       vacio.hidden = perfil.inventario.length !== 0;
       apariencia.textContent = `Color: ${perfil.avatar.color}; ropa: ${perfil.avatar.ropa}; accesorio: ${perfil.avatar.accesorio}.`;
+      color.value = perfil.avatar.color;
+      ropa.value = perfil.avatar.ropa;
+      accesorio.value = perfil.avatar.accesorio;
       datos.hidden = false;
       estado.textContent = "";
     } catch {
@@ -70,7 +105,51 @@ export function iniciarInventario(): (sesion: SesionCliente | null) => void {
     }
   }
 
+  // Envía color, ropa y accesorio de la sesión activa y vuelve a leer el perfil guardado.
+  async function guardar(evento: Event): Promise<void> {
+    evento.preventDefault();
+    const sesion = sesionActual;
+    const solicitud = generacion;
+    if (!sesionDisponible(sesion) || sesion === null) {
+      alSesionRechazada();
+      return;
+    }
+    const elegida = validarApariencia({
+      color: color.value,
+      ropa: ropa.value,
+      accesorio: accesorio.value,
+    });
+    if (!elegida.ok) {
+      estado.textContent = "Esa apariencia no pertenece al catálogo del campus.";
+      return;
+    }
+    estado.textContent = "Guardando apariencia...";
+    try {
+      const respuesta = await fetch(`${origenServidor}${rutaApariencia}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(crearMensaje("apariencia", String(sesion.usuarioId), "campus", {
+          ficha: sesion.ficha,
+          ...elegida.apariencia,
+        })),
+      });
+      if (solicitud !== generacion) return;
+      if (rechazarSiHaceFalta(solicitud, respuesta.status)) return;
+      const mensaje = leerMensaje(await respuesta.json() as unknown);
+      const carga = mensaje?.carga;
+      const guardada = carga !== null && typeof carga === "object" && (carga as { ok?: unknown }).ok === true;
+      if (!respuesta.ok || mensaje?.tipo !== "apariencia" || !guardada) {
+        estado.textContent = "No se pudo guardar la apariencia.";
+        return;
+      }
+      await cargar();
+    } catch {
+      if (solicitud === generacion) estado.textContent = "No se pudo guardar la apariencia.";
+    }
+  }
+
   actualizar.addEventListener("click", () => { void cargar(); });
+  formulario.addEventListener("submit", (evento) => { void guardar(evento); });
   return (sesion) => {
     sesionActual = sesion;
     generacion += 1;

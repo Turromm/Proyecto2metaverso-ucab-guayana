@@ -14,6 +14,7 @@ import {
 export interface ControlAcceso {
   obtenerSesion(): SesionCliente | null;
   exigirSesionActual(): SesionCliente;
+  soltarSesion(): void;
 }
 
 /**
@@ -232,6 +233,19 @@ export function iniciarInterfazAcceso(
      */
     exigirSesionActual(): SesionCliente {
       return exigirSesion(sesionActual);
+    },
+
+    /**
+     * Olvida la ficha local cuando el servidor ya no la reconoce.
+     */
+    soltarSesion(): void {
+      if (sesionActual === null) {
+        return;
+      }
+
+      establecerSesion(null);
+      estadoAcceso.textContent =
+        "La sesión ya no es válida. Inicia sesión de nuevo.";
     },
   };
 }

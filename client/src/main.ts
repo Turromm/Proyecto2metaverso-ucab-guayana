@@ -774,7 +774,9 @@ const contextoSalaActivo: CanvasRenderingContext2D =
     volverAlMapa,
   );
 
-  const actualizarSesionInventario = iniciarInventario();
+  const actualizarSesionInventario = iniciarInventario(() => {
+    controlAcceso?.soltarSesion();
+  });
 
   controlAcceso =
     iniciarInterfazAcceso(
