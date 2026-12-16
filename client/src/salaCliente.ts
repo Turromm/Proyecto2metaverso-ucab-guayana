@@ -157,7 +157,7 @@ const npcsComunicacionSocial: readonly NpcSala[] = [
 const npcCasaEstudiante: NpcSala = {
   id: guiaCasaEstudiante.id,
   nombre: guiaCasaEstudiante.nombre,
-  posicion: { x: 191, y: 470 },
+  posicion: { x: 210, y: 400 },
   dialogos: guiaCasaEstudiante.dialogos,
   indiceDialogo: 0,
   dialogoVisible: false,

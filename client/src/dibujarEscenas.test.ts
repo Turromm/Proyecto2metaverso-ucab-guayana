@@ -33,6 +33,27 @@ function lienzoFalso(): {
     strokeRect() {
       return undefined;
     },
+    beginPath() {
+      return undefined;
+    },
+    moveTo() {
+      return undefined;
+    },
+    lineTo() {
+      return undefined;
+    },
+    closePath() {
+      return undefined;
+    },
+    fill() {
+      return undefined;
+    },
+    stroke() {
+      return undefined;
+    },
+    clip() {
+      return undefined;
+    },
     fillText(texto: string) {
       textos.push(texto);
     },
@@ -53,10 +74,10 @@ test("dibuja las escenas de comunicacion social y de la casa del estudiante", ()
   dibujarCasaEstudiante(cafetin.contexto);
   deepEqual(cafetin.rectangulos[0], [0, 0, anchoSala, altoSala]);
   ok(cafetin.textos.includes("Casa del Estudiante"));
-  ok(cafetin.textos.includes("Entrada 1"));
-  ok(cafetin.textos.includes("Entrada 2"));
-  ok(cafetin.textos.includes("Entrada 3"));
-  ok(cafetin.textos.includes("Entrada 4"));
+  ok(cafetin.textos.includes("1"));
+  ok(cafetin.textos.includes("2"));
+  ok(cafetin.textos.includes("3"));
+  ok(cafetin.textos.includes("4"));
   ok(cafetin.textos.includes("Cantina"));
   ok(cafetin.textos.includes("CD"));
   ok(cafetin.textos.includes("Banesco"));
