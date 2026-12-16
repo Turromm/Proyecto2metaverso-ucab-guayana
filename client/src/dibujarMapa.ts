@@ -1,6 +1,6 @@
-import { buscarSalaPorId, type IdSala } from "../../shared/src/catalogoSalas.js";
+import type { IdSala } from "../../shared/src/catalogoSalas.js";
 import { planoCampus, type CapaCampus, type ElementoCampus, type PuntoPlano } from "./planoCampus.js";
-import { altoMapa, altoPlano, anchoMapa, radioHito, zonasSinUbicacion } from "./zonasMapa.js";
+import { altoMapa, anchoMapa, radioHito } from "./zonasMapa.js";
 
 // Orden de dibujo que sitúa los edificios sobre caminos y los hitos sobre sus huellas.
 const capasPlano: readonly CapaCampus[] = [
@@ -107,7 +107,7 @@ function pintarZona(contexto: CanvasRenderingContext2D, resaltada: boolean): voi
   contexto.restore();
 }
 
-// El ancho máximo mantiene cada línea dentro de su huella o ficha.
+// El ancho máximo mantiene cada línea dentro de su huella.
 function escribirRotulo(contexto: CanvasRenderingContext2D, nombre: string, posicion: PuntoPlano, angulo = 0, ancho = 165): void {
   contexto.save();
   contexto.translate(...posicion);
@@ -119,24 +119,6 @@ function escribirRotulo(contexto: CanvasRenderingContext2D, nombre: string, posi
   const lineas = nombre.split("\n");
   lineas.forEach((linea, indice) => contexto.fillText(linea, 0, (indice - (lineas.length - 1) / 2) * 16, ancho));
   contexto.restore();
-}
-
-// Los destinos sin coordenadas válidas tienen un espacio propio al pie del mismo visor.
-function dibujarFichas(contexto: CanvasRenderingContext2D, enfocada?: IdSala): void {
-  contexto.fillStyle = "#e7efdb";
-  contexto.fillRect(0, altoPlano, anchoMapa, altoMapa - altoPlano);
-  escribirRotulo(contexto, "Destinos sin ubicación confirmada", [480, 1168], 0, 340);
-  for (const { id, contorno } of zonasSinUbicacion) {
-    const inicio = contorno[0];
-    if (inicio === undefined) continue;
-    trazar(contexto, contorno);
-    contexto.closePath();
-    pintarZona(contexto, id === enfocada);
-    const nombre = buscarSalaPorId(id)?.nombre ?? id;
-    const separador = nombre.length > 22 ? nombre.lastIndexOf(" ", Math.ceil(nombre.length / 2)) : -1;
-    const rotulo = separador > 0 ? nombre.slice(0, separador) + "\n" + nombre.slice(separador + 1) : nombre;
-    escribirRotulo(contexto, rotulo, [inicio[0] + 88, inicio[1] + 37]);
-  }
 }
 
 // Compone los cuatro sectores a la misma escala y sin costuras entre ellos.
@@ -153,7 +135,6 @@ export function dibujarMapa(contexto: CanvasRenderingContext2D, enfocada?: IdSal
       }
     }
     for (const rotulo of rotulos) escribirRotulo(contexto, ...rotulo);
-    dibujarFichas(contexto, enfocada);
   } finally {
     contexto.restore();
   }

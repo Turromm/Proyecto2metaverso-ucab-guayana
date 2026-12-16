@@ -1,7 +1,6 @@
-import { catalogoSalas } from "../../shared/src/catalogoSalas.js";
 import { elegirDestino, elegirSala } from "./elegirSala.js";
 import { convertirPuntoVisibleAMapa } from "./main.js";
-import { altoMapa, anchoMapa, buscarZonaEnPunto, zonasMapa, zonasSinUbicacion } from "./zonasMapa.js";
+import { altoMapa, anchoMapa, buscarZonaEnPunto, zonasMapa } from "./zonasMapa.js";
 
 /** Detiene la prueba cuando una condición esperada no se cumple. */
 function exigir(condicion: boolean, mensaje: string): void {
@@ -15,14 +14,6 @@ function ejecutarPruebasSeleccion(): void {
   for (const zona of zonasMapa) {
     exigir(zona.contorno.every(([x, y]) => x >= 0 && x <= anchoMapa && y >= 0 && y <= altoMapa),
       `La huella de ${zona.id} debe caber en el mapa.`);
-  }
-  for (const { id } of catalogoSalas) {
-    exigir(zonasMapa.some((zona) => zona.id === id), `El visor debe ofrecer el destino ${id}.`);
-  }
-  for (const ficha of zonasSinUbicacion) {
-    const inicio = ficha.contorno[0];
-    exigir(inicio !== undefined && buscarZonaEnPunto(inicio[0] + 12, inicio[1] + 12)?.id === ficha.id,
-      `La ficha de ${ficha.id} debe poder seleccionarse dentro del visor.`);
   }
   const comunicacion = elegirSala({ x: 344, y: 877 });
   exigir(

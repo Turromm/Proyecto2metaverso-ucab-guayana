@@ -37,43 +37,82 @@
     .formulariosAcceso button { margin-top: .5rem; }
     #usuarioActual { font-weight: 700; }
     #estadoAcceso:empty, #estadoInventario:empty { display: none; }
-    .mundo { display: grid; grid-template-columns: minmax(0, 1fr) 290px; gap: 1rem; align-items: start; }
+    .mundo { display: grid; grid-template-columns: minmax(0, 1fr); }
     .escenario { padding: 1rem; min-width: 0; }
     .escenario h2 { margin: .1rem 0 .35rem; }
     .escenario > p { color: #53717d; font-size: .9rem; }
     .escenario canvas { display: block; width: 100% !important; height: auto; border: 0 !important; border-radius: 12px; background: #e7f3ed; }
-    .lateral { display: grid; gap: 1rem; }
-    #panelInventario { padding: 1rem; }
-    #panelInventario summary, .cuenta summary { cursor: pointer; font-weight: 800; color: #155d77; }
     #panelInventario form { display: grid; gap: .5rem; }
     #panelInventario fieldset { border: 1px solid #c9e0df; border-radius: 12px; padding: .5rem; }
     #panelInventario input[type=radio] { width: auto; }
     #panelInventario button { margin-top: .6rem; }
     #panelInventario p, #panelInventario li { font-size: .88rem; line-height: 1.4; }
-    .cuenta { padding: 1rem; background: #e6f5f3; border: 1px solid #c9e0df; border-radius: 16px; }
-    .cuenta p { margin: .75rem 0; font-size: .9rem; }
-    .pista { color: #4f737e; font-size: .85rem; line-height: 1.5; padding: .2rem .4rem; }
     #formChat { display: flex; align-items: end; gap: .5rem; padding: .8rem; background: #e6f5f3; border-radius: 12px; flex-wrap: wrap; }
     #formChat label { flex-basis: 100%; } #formChat input { flex: 1 1 180px; }
     #emotesSala { display: flex; flex-wrap: wrap; gap: .5rem; margin: .75rem 0; }
     #emotesSala button, #volverMapa, #actualizarInventario, #cerrarSesion { color: #175b72; background: #d8edf0; box-shadow: none; }
     #minijuegoComunicacion, #minijuegoCasaEstudiante { margin: 1rem 0; padding: 1rem; border-radius: 14px; background: #f1f7ee; }
-    main:has(#mundoCampus:not([hidden]) #vistaMapa:not([hidden])) { max-width: none; }
-    .mundo:has(#vistaMapa:not([hidden])) { grid-template-columns: minmax(0, 1fr); }
-    .mundo:has(#vistaMapa:not([hidden])) .lateral { grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); }
-    .marcoMapa { position: relative; }
+    .menuCampus { display: none; flex-wrap: wrap; gap: .45rem; margin-left: auto; }
+    body:has(#mundoCampus:not([hidden])) .menuCampus { display: flex; }
+    .menuCampus button { box-shadow: none; background: #e6f5f3; color: #175b72; }
+    body:not(:has(#mundoCampus:not([hidden]) #vistaMapa:not([hidden]))) .soloMapa { display: none; }
+    .panelCampus:popover-open {
+      position: fixed; inset: 4.5rem .75rem auto auto; margin: 0;
+      width: min(24rem, calc(100% - 1.5rem)); max-height: calc(100dvh - 5.25rem);
+      overflow: auto; padding: 1rem; border: 1px solid #c9e0df; border-radius: 16px;
+      background: #fffef9; color: #193b52; box-shadow: 0 12px 35px #193b523b;
+    }
+    body:has(#mundoCampus:not([hidden]) #vistaMapa:not([hidden])) {
+      height: 100dvh; min-height: 0; overflow: hidden;
+      display: grid; grid-template-rows: auto minmax(0, 1fr);
+    }
+    body:has(#mundoCampus:not([hidden]) #vistaMapa:not([hidden])) .cabecera {
+      width: 100%; max-width: none; padding: .65rem 1rem; flex-wrap: wrap;
+    }
+    main:has(#mundoCampus:not([hidden]) #vistaMapa:not([hidden])) {
+      width: 100%; max-width: none; min-height: 0;
+      margin: 0; padding: 0 .75rem .75rem; display: grid;
+      grid-template-rows: minmax(0, 1fr);
+    }
+    .mundo:has(#vistaMapa:not([hidden])) { min-height: 0; grid-template-rows: minmax(0, 1fr); }
+    .mundo:has(#vistaMapa:not([hidden])) .escenario {
+      display: grid; min-height: 0; padding: .75rem; grid-template-rows: minmax(0, 1fr);
+    }
+    #vistaMapa { display: grid; grid-template-rows: auto auto minmax(0, 1fr); min-height: 0; }
+    .marcoMapa { position: relative; min-height: 0; }
+    #fuenteMapa {
+      position: absolute; right: 0; bottom: 0; margin: 0;
+      background: #fffef9e8; border-radius: 6px 0 0 0; padding: .2rem .4rem; font-size: .7rem;
+    }
+    .cabeceraMapa { display: flex; align-items: start; justify-content: space-between; flex-wrap: wrap; gap: .65rem; }
+    .cabeceraMapa p { margin: .3rem 0 .5rem; }
+    .controlesMapa { display: flex; align-items: center; flex-wrap: wrap; gap: .45rem; }
+    .controlesMapa button { box-shadow: none; min-width: 2.75rem; min-height: 2.75rem; }
+    .controlesMapa output { min-width: 3.5rem; text-align: center; font-variant-numeric: tabular-nums; }
+    #centrarMapa { color: #175b72; background: #e6f5f3; }
     #visorMapa {
-      height: min(80vh, 1050px);
-      overflow: auto;
+      position: relative;
+      height: 100%;
+      overflow: clip;
       border-radius: 12px;
       background: #b8ceb0;
-      overscroll-behavior: contain;
       touch-action: none;
       cursor: grab;
     }
     #visorMapa[data-zona] { cursor: pointer; }
     #visorMapa[data-arrastrando] { cursor: grabbing; user-select: none; }
-    #mapaCampus { min-width: 960px; border-radius: 0; }
+    #mapaCampus {
+      position: absolute; inset: 0 auto auto 0;
+      width: auto !important; height: auto;
+      border-radius: 0; transform-origin: 0 0;
+    }
+    @media (max-width: 650px) {
+      .menuCampus { margin-left: 0; }
+      .panelCampus:popover-open { top: 7rem; max-height: calc(100dvh - 7.75rem); }
+      .menuCampus button, .controlesMapa button { padding: .55rem .65rem; }
+      .cabeceraMapa { gap: .3rem; }
+      .cabeceraMapa p { font-size: .85rem; }
+    }
     #zonaBajoCursor {
       position: absolute;
       top: .75rem;
@@ -91,12 +130,70 @@
     .destinosCampus { display: flex; flex-wrap: wrap; gap: .6rem; margin: .65rem 0 1rem; }
     .destinosCampus button { text-align: left; }
     #otrasZonas button { background: #e6f5f3; color: #175b72; box-shadow: none; }
-    @media (max-width: 760px) { .mundo { grid-template-columns: 1fr; } .lateral { grid-row: 2; } .formulariosAcceso { grid-template-columns: 1fr; } main { padding-inline: .75rem; } .cabecera { padding-inline: .9rem; } }
+    @media (max-width: 760px) { .mundo { grid-template-columns: 1fr; } .formulariosAcceso { grid-template-columns: 1fr; } main { padding-inline: .75rem; } .cabecera { padding-inline: .9rem; } }
   </style>
 </head>
 
 <body>
-  <header class="cabecera"><span class="marca" aria-hidden="true">U</span><div><small>Tu campus virtual</small><h1>Metaverso UCAB Guayana</h1></div></header>
+  <header class="cabecera">
+    <span class="marca" aria-hidden="true">U</span>
+    <h1>Metaverso UCAB Guayana</h1>
+    <nav class="menuCampus" aria-label="Herramientas del campus">
+      <button type="button" popovertarget="menuDestinos" class="soloMapa">Destinos</button>
+      <button type="button" popovertarget="menuInventario">Inventario</button>
+      <button type="button" popovertarget="menuCuenta">Mi cuenta</button>
+    </nav>
+    <div class="panelCampus soloMapa" id="menuDestinos" popover>
+      <nav aria-label="Directorio del campus">
+          <h3>Salas abiertas</h3>
+          <div id="salasAbiertas" class="destinosCampus"></div>
+          <details>
+            <summary>Zonas en construcción</summary>
+            <div id="otrasZonas" class="destinosCampus"></div>
+          </details>
+        </nav>
+    </div>
+    <div class="panelCampus" id="menuInventario" popover>
+      <section id="panelInventario" hidden aria-labelledby="tituloInventario">
+      <h2 id="tituloInventario">Inventario y apariencia</h2>
+      <p id="estadoInventario" aria-live="polite"></p>
+      <div id="datosInventario" hidden>
+        <p>Monedas: <strong id="monedasInventario"></strong></p>
+        <h3>Objetos</h3>
+        <p id="inventarioVacio" hidden>No tienes objetos todavía.</p>
+        <ul id="objetosInventario"></ul>
+        <h3>Apariencia actual</h3>
+        <p id="aparienciaInventario"></p>
+      </div>
+      <form id="formApariencia">
+        <h3>Cambiar apariencia</h3>
+        <fieldset id="aparienciaColor">
+          <legend>Color del personaje</legend>
+        </fieldset>
+        <label for="aparienciaRopa">Ropa</label>
+        <select id="aparienciaRopa" required></select>
+        <label for="aparienciaAccesorio">Accesorio</label>
+        <select id="aparienciaAccesorio" required></select>
+        <button type="submit">Guardar apariencia</button>
+      </form>
+      <button id="actualizarInventario" type="button">Actualizar inventario</button>
+    </section>
+    </div>
+    <section class="panelCampus" id="menuCuenta" popover aria-labelledby="tituloCuenta">
+        <h2 id="tituloCuenta">Mi cuenta</h2>
+      <p id="usuarioActual">
+        Sin sesión iniciada.
+      </p>
+
+      <button
+        id="cerrarSesion"
+        type="button"
+        disabled
+      >
+        Cerrar sesión
+      </button>
+      </section>
+  </header>
   <main>
 
     <section id="panelAcceso">
@@ -170,24 +267,26 @@
     <div id="mundoCampus" class="mundo" hidden>
       <div class="escenario">
       <section id="vistaMapa">
-        <h2>Explora el campus</h2>
-        <p>Arrastra el mapa para recorrer el campus y selecciona una zona para verla.</p>
+        <div class="cabeceraMapa">
+          <div>
+            <h2>Explora el campus</h2>
+            <p id="ayudaMapa">Arrastra para moverte. Usa +, − o Ctrl + rueda para cambiar el zoom.</p>
+          </div>
+          <div class="controlesMapa" role="group" aria-label="Controles del mapa">
+            <button id="alejarMapa" type="button" aria-label="Alejar mapa">−</button>
+            <output id="nivelMapa" aria-label="Nivel de zoom">100 %</output>
+            <button id="acercarMapa" type="button" aria-label="Acercar mapa">+</button>
+            <button id="centrarMapa" type="button">Ver campus completo</button>
+          </div>
+        </div>
         <p id="estadoSeleccion" aria-live="polite">Selecciona una zona del campus.</p>
         <div class="marcoMapa">
-          <div id="visorMapa" tabindex="0" role="region" aria-label="Mapa desplazable del campus">
+          <div id="visorMapa" tabindex="0" role="region" aria-label="Mapa desplazable del campus" aria-describedby="ayudaMapa">
             <canvas id="mapaCampus" aria-label="Plano del campus UCAB Guayana" aria-describedby="fuenteMapa"></canvas>
           </div>
           <p id="zonaBajoCursor" hidden></p>
+          <p id="fuenteMapa"><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© colaboradores de OpenStreetMap</a>.</p>
         </div>
-        <p id="fuenteMapa">Geometría del campus basada en datos de <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© colaboradores de OpenStreetMap</a>.</p>
-        <nav aria-label="Directorio del campus">
-          <h3>Salas abiertas</h3>
-          <div id="salasAbiertas" class="destinosCampus"></div>
-          <details>
-            <summary>Zonas en construcción</summary>
-            <div id="otrasZonas" class="destinosCampus"></div>
-          </details>
-        </nav>
       </section>
 
       <section id="vistaSala" hidden>
@@ -228,49 +327,6 @@
         <button id="volverMapa" type="button">Volver al mapa</button>
       </section>
       </div>
-      <aside class="lateral" aria-label="Tu espacio">
-      <details class="cuenta">
-        <summary>Mi cuenta</summary>
-      <p id="usuarioActual">
-        Sin sesión iniciada.
-      </p>
-
-      <button
-        id="cerrarSesion"
-        type="button"
-        disabled
-      >
-        Cerrar sesión
-      </button>
-      </details>
-    <section id="panelInventario" hidden aria-labelledby="tituloInventario">
-      <details><summary id="tituloInventario">Mi inventario y apariencia</summary>
-      <p id="estadoInventario" aria-live="polite"></p>
-      <div id="datosInventario" hidden>
-        <p>Monedas: <strong id="monedasInventario"></strong></p>
-        <h3>Objetos</h3>
-        <p id="inventarioVacio" hidden>No tienes objetos todavía.</p>
-        <ul id="objetosInventario"></ul>
-        <h3>Apariencia actual</h3>
-        <p id="aparienciaInventario"></p>
-      </div>
-      <form id="formApariencia">
-        <h3>Cambiar apariencia</h3>
-        <fieldset id="aparienciaColor">
-          <legend>Color del personaje</legend>
-        </fieldset>
-        <label for="aparienciaRopa">Ropa</label>
-        <select id="aparienciaRopa" required></select>
-        <label for="aparienciaAccesorio">Accesorio</label>
-        <select id="aparienciaAccesorio" required></select>
-        <button type="submit">Guardar apariencia</button>
-      </form>
-      <button id="actualizarInventario" type="button">Actualizar inventario</button>
-      </details>
-    </section>
-
-      <p class="pista">Explora Comunicación Social y la Casa del Estudiante. Los demás espacios están en construcción.</p>
-      </aside>
     </div>
   </main>
 

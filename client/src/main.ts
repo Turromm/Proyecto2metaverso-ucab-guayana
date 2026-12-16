@@ -153,7 +153,11 @@ export function iniciarMapa(
 
   const visor = document.querySelector<HTMLElement>("#visorMapa");
   const indicador = document.querySelector<HTMLElement>("#zonaBajoCursor");
-  if (canvas === null || estado === null || visor === null || indicador === null) {
+  const acercar = document.querySelector<HTMLButtonElement>("#acercarMapa");
+  const alejar = document.querySelector<HTMLButtonElement>("#alejarMapa");
+  const centrar = document.querySelector<HTMLButtonElement>("#centrarMapa");
+  const nivel = document.querySelector<HTMLOutputElement>("#nivelMapa");
+  if (!canvas || !estado || !visor || !indicador || !acercar || !alejar || !centrar || !nivel) {
     return;
   }
 
@@ -168,7 +172,66 @@ export function iniciarMapa(
   canvas.height = altoMapa;
   dibujarMapa(contexto);
 
-  // El desplazamiento del visor ya está incluido en la posición visible del lienzo.
+  // La cámara usa píxeles visibles y no depende del tamaño de un área con scroll.
+  let escala = 1;
+  let escalaMinima = 1;
+  let izquierdaMapa = 0;
+  let arribaMapa = 0;
+  let escalaMaxima = 3.5;
+
+  // Permite llevar cualquier borde del plano al centro sin perder el mapa de vista.
+  const moverCamara = (izquierda: number, arriba: number): void => {
+    const centroX = visor.clientWidth / 2;
+    const centroY = visor.clientHeight / 2;
+    izquierdaMapa = Math.max(centroX - anchoMapa * escala, Math.min(izquierda, centroX));
+    arribaMapa = Math.max(centroY - altoMapa * escala, Math.min(arriba, centroY));
+    canvas.style.transform = `translate(${izquierdaMapa}px, ${arribaMapa}px) scale(${escala})`;
+  };
+
+  // Conserva bajo el puntero el punto del campus que se está ampliando.
+  const cambiarZoom = (factor: number, x = visor.clientWidth / 2, y = visor.clientHeight / 2): void => {
+    const anterior = escala;
+    escala = Math.max(escalaMinima, Math.min(escalaMaxima, anterior * factor));
+    moverCamara(x - (x - izquierdaMapa) * escala / anterior, y - (y - arribaMapa) * escala / anterior);
+    nivel.value = `${Math.round(escala * 100)} %`;
+    alejar.disabled = escala <= escalaMinima;
+    acercar.disabled = escala >= escalaMaxima;
+    enfocar();
+  };
+
+  // La vista general conserva las proporciones y muestra el campus de borde a borde vertical.
+  const encuadrarCampus = (): void => {
+    escalaMinima = Math.min((visor.clientWidth - 24) / anchoMapa, (visor.clientHeight - 24) / altoMapa, 1);
+    cambiarZoom(escalaMinima / escala);
+    moverCamara((visor.clientWidth - anchoMapa * escala) / 2, (visor.clientHeight - altoMapa * escala) / 2);
+  };
+  centrar.addEventListener("click", encuadrarCampus);
+  acercar.addEventListener("click", () => cambiarZoom(1.3));
+  alejar.addEventListener("click", () => cambiarZoom(1 / 1.3));
+  visor.addEventListener("wheel", (evento) => {
+    if ((!evento.ctrlKey && !evento.metaKey) || evento.deltaY === 0) return;
+    evento.preventDefault();
+    const rectangulo = visor.getBoundingClientRect();
+    const salto = evento.deltaMode === 1 ? 16 : evento.deltaMode === 2 ? visor.clientHeight : 1;
+    const factor = Math.exp(-Math.max(-200, Math.min(200, evento.deltaY * salto)) * 0.002);
+    cambiarZoom(factor, evento.clientX - rectangulo.left, evento.clientY - rectangulo.top);
+  }, { passive: false });
+
+  // Las teclas de dirección y zoom también funcionan al enfocar el área del plano.
+  visor.addEventListener("keydown", (evento) => {
+    if (evento.key === "+" || evento.key === "=") cambiarZoom(1.3);
+    else if (evento.key === "-") cambiarZoom(1 / 1.3);
+    else if (evento.key === "Home") encuadrarCampus();
+    else if (evento.key.startsWith("Arrow")) {
+      const horizontal = evento.key === "ArrowRight" ? -70 : evento.key === "ArrowLeft" ? 70 : 0;
+      const vertical = evento.key === "ArrowDown" ? -70 : evento.key === "ArrowUp" ? 70 : 0;
+      moverCamara(izquierdaMapa + horizontal, arribaMapa + vertical);
+      enfocar();
+    } else return;
+    evento.preventDefault();
+  });
+
+  // La posición visible del lienzo incorpora la escala y el desplazamiento de la cámara.
   function localizarZona(evento: PointerEvent): IdSala | undefined {
     if (canvas === null) return undefined;
     const punto = convertirPuntoVisibleAMapa(
@@ -201,13 +264,13 @@ export function iniciarMapa(
 
   // Captura el puntero para que soltarlo fuera del visor también termine el arrastre.
   let gesto: { id: number; x: number; y: number; izquierda: number; arriba: number; arrastra: boolean } | null = null;
-  canvas.addEventListener("pointerdown", (evento) => {
+  visor.addEventListener("pointerdown", (evento) => {
     if (!evento.isPrimary || evento.button !== 0) return;
     gesto = { id: evento.pointerId, x: evento.clientX, y: evento.clientY,
-      izquierda: visor.scrollLeft, arriba: visor.scrollTop, arrastra: false };
-    canvas.setPointerCapture(evento.pointerId);
+      izquierda: izquierdaMapa, arriba: arribaMapa, arrastra: false };
+    visor.setPointerCapture(evento.pointerId);
   });
-  canvas.addEventListener("pointermove", (evento) => {
+  visor.addEventListener("pointermove", (evento) => {
     if (gesto === null) {
       if (evento.pointerType !== "touch") {
         enfocar(localizarZona(evento));
@@ -222,11 +285,10 @@ export function iniciarMapa(
     gesto.arrastra = true;
     visor.toggleAttribute("data-arrastrando", true);
     enfocar();
-    visor.scrollLeft = gesto.izquierda - diferenciaX;
-    visor.scrollTop = gesto.arriba - diferenciaY;
+    moverCamara(gesto.izquierda + diferenciaX, gesto.arriba + diferenciaY);
   });
-  canvas.addEventListener("pointerleave", () => enfocar());
-  canvas.addEventListener("pointerup", (evento) => {
+  visor.addEventListener("pointerleave", () => enfocar());
+  visor.addEventListener("pointerup", (evento) => {
     if (gesto?.id !== evento.pointerId) return;
     const arrastro = gesto.arrastra;
     gesto = null;
@@ -242,18 +304,28 @@ export function iniciarMapa(
     }
     ubicarIndicador(evento);
   });
-  canvas.addEventListener("lostpointercapture", () => {
+  visor.addEventListener("lostpointercapture", () => {
     gesto = null;
     visor.removeAttribute("data-arrastrando");
   });
 
-  // Centra el plano horizontalmente la primera vez que la sesión muestra el visor.
-  const centradoInicial = new ResizeObserver(() => {
-    if (visor.clientWidth === 0) return;
-    visor.scrollLeft = (visor.scrollWidth - visor.clientWidth) / 2;
-    centradoInicial.disconnect();
+  // Reencuadra si cambia la ventana, pero no al volver de una sala con el mismo tamaño.
+  let dimensiones = "";
+  const observarVisor = new ResizeObserver(() => {
+    if (visor.clientWidth <= 24 || visor.clientHeight <= 24) return;
+    const nuevasDimensiones = `${visor.clientWidth}x${visor.clientHeight}`;
+    if (dimensiones === nuevasDimensiones) return;
+    dimensiones = nuevasDimensiones;
+    encuadrarCampus();
+    // La apertura llena el visor sin deformar el plano. La vista general conserva el encuadre completo.
+    const escalaExploracion = Math.max(visor.clientWidth / anchoMapa, visor.clientHeight / altoMapa);
+    escalaMaxima = Math.max(3.5, escalaExploracion * 1.8);
+    cambiarZoom(escalaExploracion / escala);
+    const arriba = Math.max(visor.clientHeight - altoMapa * escala,
+      Math.min(0, visor.clientHeight / 2 - 800 * escala));
+    moverCamara((visor.clientWidth - anchoMapa * escala) / 2, arriba);
   });
-  centradoInicial.observe(visor);
+  observarVisor.observe(visor);
 
   for (const sala of catalogoSalas) {
     const selector = sala.estado === "Jugable" ? "#salasAbiertas" : "#otrasZonas";
@@ -265,6 +337,7 @@ export function iniciarMapa(
     boton.textContent = sala.nombre;
     boton.addEventListener("click", () => {
       enfocar(sala.id);
+      document.querySelector<HTMLElement>("#menuDestinos:popover-open")?.hidePopover();
       seleccionarDestinoMapa(sala.id, estado, alSeleccionarSala);
     });
     lista.append(boton);
@@ -832,6 +905,9 @@ const contextoSalaActivo: CanvasRenderingContext2D =
       (sesion) => {
         panelAcceso.hidden = sesion !== null;
         mundoCampus.hidden = sesion === null;
+        if (sesion === null) {
+          document.querySelector<HTMLElement>(".panelCampus:popover-open")?.hidePopover();
+        }
         actualizarSesionInventario(sesion);
         if (
           sesion === null &&
