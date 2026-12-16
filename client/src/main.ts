@@ -880,6 +880,22 @@ const contextoSalaActivo: CanvasRenderingContext2D =
     procesarClicSala,
   );
 
+  const alternarBarra = obtenerElemento<HTMLButtonElement>("#alternarBarra");
+  alternarBarra.addEventListener("click", () => {
+    const visible = document.body.classList.toggle("menuSalaVisible");
+    alternarBarra.setAttribute("aria-expanded", String(visible));
+    alternarBarra.textContent = visible ? "✕ Ocultar menú" : "☰ Menú";
+    if (!visible) document.querySelector<HTMLElement>(".panelCampus:popover-open")?.hidePopover();
+  });
+
+  // Cada reto se cierra sin abandonar la sala ni perder las respuestas seleccionadas.
+  for (const boton of document.querySelectorAll<HTMLButtonElement>(".cerrarReto")) {
+    boton.addEventListener("click", () => {
+      const panel = boton.closest<HTMLElement>("section");
+      if (panel !== null) panel.hidden = true;
+    });
+  }
+
   // Conserva el texto si la conexión no está disponible para que pueda reenviarse.
   formularioChat.addEventListener("submit", (evento) => {
     evento.preventDefault();

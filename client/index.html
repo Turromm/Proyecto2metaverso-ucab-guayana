@@ -269,11 +269,71 @@
     .iconoReto { background: #f4d693; border: 2px solid #c09550; color: #754d21; }
     #preguntasComunicacion label, #preguntasCasaEstudiante label { background: #f5f9f7; }
     :focus-visible { outline: 3px solid #e8ab37; outline-offset: 3px; }
+
+    /* La sala ocupa el área disponible y reserva siempre espacio para sus controles. */
+    body:has(#mundoCampus:not([hidden]) #vistaSala:not([hidden])) { height: 100dvh; min-height: 0; overflow: hidden; display: grid; grid-template-rows: auto minmax(0, 1fr); }
+    body:has(#mundoCampus:not([hidden]) #vistaSala:not([hidden])) .cabecera { width: 100%; padding: .55rem 1rem; flex-wrap: wrap; }
+    main:has(#vistaSala:not([hidden])) { width: 100%; max-width: none; min-height: 0; margin: 0; padding: .5rem .75rem .75rem; display: grid; grid-template-rows: minmax(0, 1fr); }
+    .mundo:has(#vistaSala:not([hidden])) { min-height: 0; grid-template-rows: minmax(0, 1fr); }
+    .mundo:has(#vistaSala:not([hidden])) .escenario { min-height: 0; padding: .5rem; display: grid; grid-template-rows: minmax(0, 1fr); }
+    #vistaSala:not([hidden]) { width: 100%; max-width: 1440px; min-height: 0; display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto auto; margin: 0 auto; }
+    .barraSala { padding: .45rem .8rem; }
+    .pistaSala { padding: .35rem .8rem; }
+    .marcoSala { min-width: 0; min-height: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; background: #dbe9ea; border: 3px solid #316c7c; border-radius: 0 0 12px 12px; }
+    #vistaSala .marcoSala canvas { width: auto !important; height: auto; max-width: 100%; max-height: 100%; border: 0 !important; border-radius: 0; }
+    #estadoSala { margin: .25rem 0; padding: .15rem .5rem; font-size: .78rem; }
+    .controlesSala { min-width: 0; display: grid; grid-template-columns: minmax(180px, 1fr) auto auto; gap: .5rem; align-items: center; padding: .45rem; border: 2px solid #174b62; border-radius: 14px; background: #1c6780; box-shadow: 0 3px 0 #174b62; }
+    #formChat { min-width: 0; padding: 0; border: 0; background: transparent; box-shadow: none; }
+    #formChat label { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    #formChat input { flex: 1 1 80px; padding: .6rem .75rem; }
+    #formChat button { padding: .55rem .8rem; }
+    #emotesSala { margin: 0; flex-wrap: nowrap; gap: .3rem; }
+    #emotesSala button, #volverMapa { white-space: nowrap; padding: .55rem .6rem; font-size: .82rem; }
+    #minijuegoComunicacion:not([hidden]), #minijuegoCasaEstudiante:not([hidden]) { position: fixed; z-index: 20; inset: 50% auto auto 50%; transform: translate(-50%, -50%); width: min(44rem, calc(100vw - 2rem)); max-height: min(85dvh, 52rem); overflow: auto; margin: 0; box-shadow: 0 0 0 100vmax #102e43aa, 0 16px 45px #102e4370; }
+    .cerrarReto { float: right; margin: 0 0 .4rem .5rem; padding: .45rem .7rem; background: #e8f2ee; color: #244f5d; box-shadow: none; }
+    @media (max-width: 1050px) {
+      .controlesSala { grid-template-columns: minmax(0, 1fr) auto; }
+      #formChat { grid-column: 1; }
+      #emotesSala { grid-column: 1 / -1; grid-row: 2; justify-content: center; flex-wrap: wrap; }
+      #volverMapa { grid-column: 2; grid-row: 1; }
+    }
+    @media (max-width: 600px) {
+      body:has(#mundoCampus:not([hidden]) #vistaSala:not([hidden])) .cabecera { padding: .35rem .55rem; gap: .45rem; }
+      body:has(#vistaSala:not([hidden])) .marca { flex-basis: 36px; height: 36px; }
+      body:has(#vistaSala:not([hidden])) .nombreMarca h1 { font-size: .95rem; }
+      body:has(#vistaSala:not([hidden])) .menuCampus { margin-left: auto; gap: .25rem; }
+      body:has(#vistaSala:not([hidden])) .menuCampus button { padding: .45rem; font-size: .72rem; }
+      main:has(#vistaSala:not([hidden])) { padding: .3rem; }
+      .mundo:has(#vistaSala:not([hidden])) .escenario { padding: .3rem; }
+      .barraSala { padding: .3rem .55rem; }
+      .barraSala h2 { font-size: .95rem; }
+      .etiquetaSala { font-size: .55rem; }
+      .pistaSala { padding: .25rem .55rem; font-size: .7rem; }
+      .controlesSala { gap: .3rem; padding: .3rem; }
+      #formChat { flex-wrap: nowrap; }
+      #emotesSala { gap: .2rem; }
+      #emotesSala button, #volverMapa { padding: .4rem .45rem; font-size: .72rem; }
+    }
+    @media (max-height: 500px) { .pistaSala { display: none; } .barraSala { padding-block: .2rem; } #estadoSala { margin: 0; } }
+
+    /* En una sala, el menú superior se abre a petición y no ocupa espacio de juego por defecto. */
+    body:has(#mundoCampus:not([hidden]) #vistaSala:not([hidden])) .cabecera { display: none; }
+    body.menuSalaVisible:has(#mundoCampus:not([hidden]) #vistaSala:not([hidden])) .cabecera { display: flex; }
+    body:has(#mundoCampus:not([hidden]) #vistaSala:not([hidden])) { grid-template-rows: auto minmax(0, 1fr); }
+    body:has(#mundoCampus:not([hidden]) #vistaSala:not([hidden])):not(.menuSalaVisible) { grid-template-rows: minmax(0, 1fr); }
+    .accionesCabeceraSala { display: flex; align-items: center; gap: .5rem; }
+    #alternarBarra { padding: .45rem .7rem; color: #174b62; background: #e8f3ef; border: 1px solid #8ab3b1; box-shadow: 0 2px 0 #9bbcb5; font-size: .8rem; }
+    #preguntasComunicacion legend::before, #preguntasCasaEstudiante legend::before { content: none; }
+    .navegacionPreguntas { display: flex; align-items: center; justify-content: space-between; gap: .5rem; margin-top: .8rem; }
+    .navegacionPreguntas output { color: #315c65; font-size: .85rem; font-weight: bold; text-align: center; }
+    .navegacionPreguntas button { padding: .55rem .8rem; }
+    #formMinijuegoComunicacion > button, #formMinijuegoCasaEstudiante > button { margin-top: .7rem; }
+    @media (max-width: 600px) { #alternarBarra { padding: .35rem .55rem; font-size: .72rem; } }
   </style>
 </head>
 
 <body>
-  <header class="cabecera">
+  <header class="cabecera" id="cabeceraPrincipal">
     <span class="marca" aria-hidden="true"><svg viewBox="0 0 48 48" fill="none"><path d="M8 12 24 5l16 7v12c0 9-6 15-16 19C14 39 8 33 8 24V12Z" fill="#F7C66F"/><path d="M12 15 24 10l12 5v9c0 7-4 11-12 15-8-4-12-8-12-15v-9Z" fill="#164F69"/><path d="M17 18v7c0 4 3 6 7 6s7-2 7-6v-7h-4v7c0 2-1 3-3 3s-3-1-3-3v-7h-4Z" fill="#FFF8E7"/><path d="M20 15h8" stroke="#F7C66F" stroke-width="2" stroke-linecap="round"/></svg></span>
     <div class="nombreMarca"><small>UCAB Guayana</small><h1>Campus virtual</h1></div>
     <nav class="menuCampus" aria-label="Herramientas del campus">
@@ -440,10 +500,11 @@
       </section>
 
       <section id="vistaSala" hidden>
-        <div class="barraSala"><div><span class="etiquetaSala">✦ ESTÁS EXPLORANDO</span><h2 id="tituloSala">Sala</h2></div><span class="insigniaSala">CAMPUS UCAB</span></div>
+        <div class="barraSala"><div><span class="etiquetaSala">✦ ESTÁS EXPLORANDO</span><h2 id="tituloSala">Sala</h2></div><div class="accionesCabeceraSala"><span class="insigniaSala">CAMPUS UCAB</span><button id="alternarBarra" type="button" aria-expanded="false" aria-controls="cabeceraPrincipal">☰ Menú</button></div></div>
         <div class="pistaSala"><span aria-hidden="true">★</span> Explora la sala y habla con el personaje que tiene el signo ! para descubrir su reto.</div>
-        <canvas id="salaCampus" width="960" height="540"></canvas>
+        <div class="marcoSala"><canvas id="salaCampus" width="960" height="540"></canvas></div>
         <p id="estadoSala" aria-live="polite">Selecciona un punto para mover el avatar.</p>
+        <div class="controlesSala">
         <form id="formChat">
           <label for="textoChat">Mensaje para la sala</label>
           <input id="textoChat" name="texto" type="text" maxlength="200" autocomplete="off" placeholder="Escribe un mensaje..." required>
@@ -457,8 +518,10 @@
           <button id="emoteCelebrar" type="button" data-gesto="celebrar">🎉 Celebrar</button>
           <button id="emotePensar" type="button" data-gesto="pensar">🤔 Pensar</button>
         </div>
+        <button id="volverMapa" type="button">Volver al mapa</button>
+        </div>
       <section id="minijuegoComunicacion" hidden aria-labelledby="tituloMinijuegoComunicacion">
-        <div class="cabeceraReto"><span class="iconoReto" aria-hidden="true">✎</span><div><span class="etiquetaReto">MISIÓN DE COMUNICACIÓN · ODS 16</span><h3 id="tituloMinijuegoComunicacion">Contrasta la noticia</h3></div></div>
+        <button class="cerrarReto" type="button" aria-label="Cerrar reto de noticias">✕</button><div class="cabeceraReto"><span class="iconoReto" aria-hidden="true">✎</span><div><span class="etiquetaReto">MISIÓN DE COMUNICACIÓN · ODS 16</span><h3 id="tituloMinijuegoComunicacion">Contrasta la noticia</h3></div></div>
         <p>Investiga una noticia con información confiable y transparencia.</p>
         <form id="formMinijuegoComunicacion">
           <div id="preguntasComunicacion"></div>
@@ -468,7 +531,7 @@
       </section>
 
       <section id="minijuegoCasaEstudiante" hidden aria-labelledby="tituloMinijuegoCasaEstudiante">
-        <div class="cabeceraReto"><span class="iconoReto" aria-hidden="true">✿</span><div><span class="etiquetaReto">MISIÓN DEL CAFETÍN · ODS 12</span><h3 id="tituloMinijuegoCasaEstudiante">Bandeja sin desperdicio</h3></div></div>
+        <button class="cerrarReto" type="button" aria-label="Cerrar reto del cafetín">✕</button><div class="cabeceraReto"><span class="iconoReto" aria-hidden="true">✿</span><div><span class="etiquetaReto">MISIÓN DEL CAFETÍN · ODS 12</span><h3 id="tituloMinijuegoCasaEstudiante">Bandeja sin desperdicio</h3></div></div>
         <p>Toma cinco decisiones de consumo responsable para reducir el desperdicio en el cafetín.</p>
         <form id="formMinijuegoCasaEstudiante">
           <div id="preguntasCasaEstudiante"></div>
@@ -477,8 +540,6 @@
         <p id="resultadoCasaEstudiante" role="status" aria-live="polite"></p>
       </section>
 
-
-        <button id="volverMapa" type="button">Volver al mapa</button>
       </section>
       </div>
     </div>

@@ -1,3 +1,4 @@
+import { iniciarPaginacionReto } from "./paginacionReto.js";
 import { evaluarComunicacionSocial, rondaComunicacionSocial } from "../../shared/src/comunicacionSocial.js";
 import type { RespuestaDecision, ResultadoRonda } from "../../shared/src/motorDecisiones.js";
 
@@ -31,6 +32,8 @@ export function iniciarMinijuegoComunicacion(
     }
     preguntas.append(grupo);
   }
+
+  const reiniciarPaginacion = iniciarPaginacionReto(formulario, preguntas);
 
   formulario.addEventListener("submit", (evento) => {
     evento.preventDefault();
@@ -72,6 +75,7 @@ export function iniciarMinijuegoComunicacion(
     pendiente = false;
     acreditada = false;
     formulario.reset();
+    reiniciarPaginacion();
     resultado.textContent = "";
   };
 }

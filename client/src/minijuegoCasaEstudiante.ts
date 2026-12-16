@@ -1,3 +1,4 @@
+import { iniciarPaginacionReto } from "./paginacionReto.js";
 import { evaluarCasaEstudiante, rondaCasaEstudiante } from "../../shared/src/casaEstudiante.js";
 import type { RespuestaDecision, ResultadoRonda } from "../../shared/src/motorDecisiones.js";
 
@@ -31,6 +32,8 @@ export function iniciarMinijuegoCasaEstudiante(
     }
     preguntas.append(grupo);
   }
+
+  const reiniciarPaginacion = iniciarPaginacionReto(formulario, preguntas);
 
   formulario.addEventListener("submit", (evento) => {
     evento.preventDefault();
@@ -74,6 +77,7 @@ export function iniciarMinijuegoCasaEstudiante(
     pendiente = false;
     acreditada = false;
     formulario.reset();
+    reiniciarPaginacion();
     resultado.textContent = "";
   };
 }
