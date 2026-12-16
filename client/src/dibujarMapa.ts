@@ -1,6 +1,6 @@
-import { esSalaJugable, type IdSala } from "../../shared/src/catalogoSalas.js";
+import { buscarSalaPorId, type IdSala } from "../../shared/src/catalogoSalas.js";
 import { planoCampus, type CapaCampus, type ElementoCampus, type PuntoPlano } from "./planoCampus.js";
-import { altoMapa, anchoMapa, radioHito } from "./zonasMapa.js";
+import { altoMapa, altoPlano, anchoMapa, radioHito, zonasSinUbicacion } from "./zonasMapa.js";
 
 // Orden de dibujo que sitúa los edificios sobre caminos y los hitos sobre sus huellas.
 const capasPlano: readonly CapaCampus[] = [
@@ -21,20 +21,28 @@ const colorPorCapa: Record<CapaCampus, string> = {
   hito: "#84624f",
 };
 
-// Los desplazamientos de los rótulos evitan tapar edificios pequeños en la vista móvil.
-const rotulos: readonly [nombre: string, posicion: PuntoPlano, ancla?: PuntoPlano, sala?: IdSala][] = [
-  ["Vía Colombia", [141, 553]],
-  ["Colegio Loyola", [585, 123]],
+// Posiciones interiores y ángulos ajustados a las huellas estrechas del extracto.
+const rotulos: readonly [nombre: string, posicion: PuntoPlano, angulo?: number, ancho?: number][] = [
+  ["Vía Colombia", [140, 510], -1.31],
+  ["Colegio Loyola", [610, 130]],
   ["Canchas", [311, 349]],
-  ["Ing. Industrial", [161, 737], [297, 748]],
-  ["Comunicación Social", [158, 909], [344, 877], "comunicacionSocial"],
-  ["Casa del Estudiante", [444, 695], [435, 828], "casaEstudiante"],
-  ["Biblioteca", [690, 755], [558, 799]],
-  ["Módulo 1", [808, 810]],
-  ["Módulo A2", [749, 913], [660, 880]],
-  ["Módulo AR", [704, 980], [608, 937]],
-  ["Módulo A4", [540, 1039], [527, 998]],
+  ["Canchas", [649, 422]],
+  ["Canchas", [805, 364], 1.43, 32],
+  ["Ing. Industrial", [287, 747], 1.21, 120],
+  ["Comunicación Social", [347, 898], 1.2, 106],
+  ["Casa del\nEstudiante", [432, 825], 0, 58],
+  ["Biblioteca", [550, 803], -.65, 70],
+  ["Módulo 1", [780, 806], -.72, 65],
+  ["Módulo A2", [666, 864], -.72, 65],
+  ["Módulo AR", [609, 938], -.72, 62],
+  ["Módulo A4", [532, 994], -.72, 74],
+  ["CV", [567, 767], 0, 19],
+  ["A", [465, 901], 0, 15],
+  ["↑ N", [901, 67]],
 ];
+
+// Todas las zonas seleccionables usan el mismo relleno, borde y brillo.
+const tinteZona = { base: "#8dc9bc", borde: "#2b645e", brillo: "#e9ffab", bordeBrillo: "#426619" };
 
 // Los contornos y sus áreas clicables comparten los mismos vértices proyectados.
 function trazar(contexto: CanvasRenderingContext2D, puntos: readonly PuntoPlano[]): void {
@@ -46,19 +54,14 @@ function trazar(contexto: CanvasRenderingContext2D, puntos: readonly PuntoPlano[
 }
 
 // Pinta una huella o una ruta con un tratamiento acorde a su uso.
-function dibujarElemento(contexto: CanvasRenderingContext2D, [capa, puntos, id]: ElementoCampus): void {
-  const activa = id !== undefined && esSalaJugable(id);
+function dibujarElemento(contexto: CanvasRenderingContext2D, [capa, puntos, id]: ElementoCampus, enfocada?: IdSala): void {
   contexto.setLineDash([]);
   if (capa === "hito") {
     const punto = puntos[0];
     if (punto === undefined) return;
     contexto.beginPath();
     contexto.arc(...punto, radioHito, 0, Math.PI * 2);
-    contexto.fillStyle = colorPorCapa.hito;
-    contexto.fill();
-    contexto.strokeStyle = "#fff8e8";
-    contexto.lineWidth = 3;
-    contexto.stroke();
+    pintarZona(contexto, id !== undefined && id === enfocada);
     return;
   }
 
@@ -78,38 +81,66 @@ function dibujarElemento(contexto: CanvasRenderingContext2D, [capa, puntos, id]:
   }
 
   contexto.closePath();
-  contexto.fillStyle = activa ? "#72c6c0" : colorPorCapa[capa];
+  if (id !== undefined) {
+    pintarZona(contexto, id === enfocada);
+    return;
+  }
+  contexto.fillStyle = colorPorCapa[capa];
   contexto.fill();
-  contexto.lineWidth = activa ? 4 : 1.5;
-  contexto.strokeStyle = activa ? "#176968" : "#746956";
+  contexto.lineWidth = 1.5;
+  contexto.strokeStyle = "#746956";
   contexto.stroke();
 }
 
-// Etiquetas con halo para que sigan siendo legibles al pasar por encima de un camino.
-function dibujarRotulos(contexto: CanvasRenderingContext2D): void {
-  contexto.setLineDash([]);
+// El refuerzo del borde hace visible la zona enfocada incluso sobre la trama urbana.
+function pintarZona(contexto: CanvasRenderingContext2D, resaltada: boolean): void {
+  contexto.save();
+  if (resaltada) {
+    contexto.shadowColor = tinteZona.brillo;
+    contexto.shadowBlur = 18;
+  }
+  contexto.fillStyle = resaltada ? tinteZona.brillo : tinteZona.base;
+  contexto.strokeStyle = resaltada ? tinteZona.bordeBrillo : tinteZona.borde;
+  contexto.lineWidth = resaltada ? 3 : 2;
+  contexto.fill();
+  contexto.stroke();
+  contexto.restore();
+}
+
+// El ancho máximo mantiene cada línea dentro de su huella o ficha.
+function escribirRotulo(contexto: CanvasRenderingContext2D, nombre: string, posicion: PuntoPlano, angulo = 0, ancho = 165): void {
+  contexto.save();
+  contexto.translate(...posicion);
+  contexto.rotate(angulo);
   contexto.textAlign = "center";
   contexto.textBaseline = "middle";
-  for (const [nombre, posicion, ancla, sala] of rotulos) {
-    if (ancla !== undefined) {
-      trazar(contexto, [posicion, ancla]);
-      contexto.lineWidth = 2;
-      contexto.strokeStyle = "#485c51";
-      contexto.stroke();
-    }
-    contexto.font = sala === undefined ? "bold 22px system-ui" : "bold 25px system-ui";
-    contexto.lineWidth = 6;
-    contexto.strokeStyle = "#fff9e9";
-    contexto.fillStyle = sala === undefined ? "#344e44" : "#105b59";
-    contexto.strokeText(nombre, ...posicion);
-    contexto.fillText(nombre, ...posicion);
+  contexto.font = "bold 14px system-ui";
+  contexto.fillStyle = "#173e38";
+  const lineas = nombre.split("\n");
+  lineas.forEach((linea, indice) => contexto.fillText(linea, 0, (indice - (lineas.length - 1) / 2) * 16, ancho));
+  contexto.restore();
+}
+
+// Los destinos sin coordenadas válidas tienen un espacio propio al pie del mismo visor.
+function dibujarFichas(contexto: CanvasRenderingContext2D, enfocada?: IdSala): void {
+  contexto.fillStyle = "#e7efdb";
+  contexto.fillRect(0, altoPlano, anchoMapa, altoMapa - altoPlano);
+  escribirRotulo(contexto, "Destinos sin ubicación confirmada", [480, 1168], 0, 340);
+  for (const { id, contorno } of zonasSinUbicacion) {
+    const inicio = contorno[0];
+    if (inicio === undefined) continue;
+    trazar(contexto, contorno);
+    contexto.closePath();
+    pintarZona(contexto, id === enfocada);
+    const nombre = buscarSalaPorId(id)?.nombre ?? id;
+    const separador = nombre.length > 22 ? nombre.lastIndexOf(" ", Math.ceil(nombre.length / 2)) : -1;
+    const rotulo = separador > 0 ? nombre.slice(0, separador) + "\n" + nombre.slice(separador + 1) : nombre;
+    escribirRotulo(contexto, rotulo, [inicio[0] + 88, inicio[1] + 37]);
   }
-  contexto.font = "bold 23px system-ui";
-  contexto.fillText("↑ N", 902, 68);
 }
 
 // Compone los cuatro sectores a la misma escala y sin costuras entre ellos.
-export function dibujarMapa(contexto: CanvasRenderingContext2D): void {
+export function dibujarMapa(contexto: CanvasRenderingContext2D, enfocada?: IdSala): void {
   contexto.save();
   try {
     contexto.fillStyle = "#b8ceb0";
@@ -118,10 +149,11 @@ export function dibujarMapa(contexto: CanvasRenderingContext2D): void {
     contexto.lineCap = "round";
     for (const capa of capasPlano) {
       for (const elemento of planoCampus) {
-        if (elemento[0] === capa) dibujarElemento(contexto, elemento);
+        if (elemento[0] === capa) dibujarElemento(contexto, elemento, enfocada);
       }
     }
-    dibujarRotulos(contexto);
+    for (const rotulo of rotulos) escribirRotulo(contexto, ...rotulo);
+    dibujarFichas(contexto, enfocada);
   } finally {
     contexto.restore();
   }

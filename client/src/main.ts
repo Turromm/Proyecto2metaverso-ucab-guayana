@@ -1,9 +1,5 @@
 import { buscarSalaPorId, catalogoSalas } from "../../shared/src/catalogoSalas.js";
 import type { IdSala } from "../../shared/src/catalogoSalas.js";
-import {
-  crearResultadoEleccionSala,
-  dibujarAvisoConstruccion,
-} from "./avisoConstruccion.js";
 import { dibujarMapa } from "./dibujarMapa.js";
 import { elegirDestino } from "./elegirSala.js";
 import type { PuntoMapa } from "./elegirSala.js";
@@ -23,7 +19,7 @@ import {
   type AspectoConectado,
   type EstadoSalaLocal,
 } from "./salaCliente.js";
-import { buscarZonaEnPunto } from "./zonasMapa.js";
+import { altoMapa, anchoMapa, buscarZonaEnPunto } from "./zonasMapa.js";
 import { iniciarInventario } from "./inventario.js";
 import { aparienciaInicial } from "../../shared/src/apariencia.js";
 import { iniciarMinijuegoComunicacion } from "./minijuegoComunicacion.js";
@@ -80,38 +76,14 @@ export function convertirPuntoVisibleAMapa(
 }
 
 /**
- * Redibuja el mapa para retirar cualquier aviso mostrado por una selección anterior.
- */
-function restaurarMapa(
-  contexto: CanvasRenderingContext2D,
-  canvas: HTMLCanvasElement,
-): void {
-  contexto.clearRect(
-    0,
-    0,
-    canvas.width,
-    canvas.height,
-  );
-
-  dibujarMapa(contexto);
-}
-
-/**
  * Activa el mismo destino desde una huella del mapa o desde el directorio.
  */
 function seleccionarDestinoMapa(
   salaId: IdSala | undefined,
-  canvas: HTMLCanvasElement,
-  contexto: CanvasRenderingContext2D,
   estado: HTMLElement,
   alSeleccionarSala?: (salaId: IdSala) => boolean,
 ): void {
   const resultado = elegirDestino(salaId);
-
-  restaurarMapa(
-    contexto,
-    canvas,
-  );
 
   if (
     resultado.tipo === "entrar"
@@ -157,15 +129,6 @@ function seleccionarDestinoMapa(
     return;
   }
 
-  dibujarAvisoConstruccion(
-    contexto,
-    crearResultadoEleccionSala(sala),
-    {
-      ancho: canvas.width,
-      alto: canvas.height,
-    },
-  );
-
   estado.textContent =
     `En construcción: ${sala.nombre}`;
 }
@@ -188,10 +151,9 @@ export function iniciarMapa(
       "#estadoSeleccion",
     );
 
-  if (
-    canvas === null ||
-    estado === null
-  ) {
+  const visor = document.querySelector<HTMLElement>("#visorMapa");
+  const indicador = document.querySelector<HTMLElement>("#zonaBajoCursor");
+  if (canvas === null || estado === null || visor === null || indicador === null) {
     return;
   }
 
@@ -202,15 +164,96 @@ export function iniciarMapa(
     return;
   }
 
+  canvas.width = anchoMapa;
+  canvas.height = altoMapa;
   dibujarMapa(contexto);
 
-  canvas.addEventListener("click", (evento) => {
+  // El desplazamiento del visor ya está incluido en la posición visible del lienzo.
+  function localizarZona(evento: PointerEvent): IdSala | undefined {
+    if (canvas === null) return undefined;
     const punto = convertirPuntoVisibleAMapa(
       evento.clientX, evento.clientY, canvas.getBoundingClientRect(), canvas.width, canvas.height,
     );
-    const zona = buscarZonaEnPunto(punto.x, punto.y);
-    seleccionarDestinoMapa(zona?.id, canvas, contexto, estado, alSeleccionarSala);
+    return buscarZonaEnPunto(punto.x, punto.y)?.id;
+  }
+
+  let enfocada: IdSala | undefined;
+  // Redibuja solo al cambiar de recinto para evitar recalcular el plano en cada píxel.
+  function enfocar(id?: IdSala): void {
+    if (id === enfocada || contexto === null || visor === null || indicador === null) return;
+    enfocada = id;
+    indicador.hidden = id === undefined;
+    indicador.textContent = id === undefined ? "" : buscarSalaPorId(id)?.nombre ?? id;
+    visor.toggleAttribute("data-zona", id !== undefined);
+    dibujarMapa(contexto, id);
+  }
+
+  // Mantiene la etiqueta cerca del cursor y dentro del visor al llegar a sus bordes.
+  function ubicarIndicador(evento: PointerEvent): void {
+    if (visor === null || indicador === null || indicador.hidden) return;
+    const limites = visor.getBoundingClientRect();
+    const margen = 8;
+    const izquierda = Math.min(evento.clientX - limites.left + 14, visor.clientWidth - indicador.offsetWidth - margen);
+    const arriba = Math.min(evento.clientY - limites.top + 14, visor.clientHeight - indicador.offsetHeight - margen);
+    indicador.style.left = `${Math.max(margen, izquierda)}px`;
+    indicador.style.top = `${Math.max(margen, arriba)}px`;
+  }
+
+  // Captura el puntero para que soltarlo fuera del visor también termine el arrastre.
+  let gesto: { id: number; x: number; y: number; izquierda: number; arriba: number; arrastra: boolean } | null = null;
+  canvas.addEventListener("pointerdown", (evento) => {
+    if (!evento.isPrimary || evento.button !== 0) return;
+    gesto = { id: evento.pointerId, x: evento.clientX, y: evento.clientY,
+      izquierda: visor.scrollLeft, arriba: visor.scrollTop, arrastra: false };
+    canvas.setPointerCapture(evento.pointerId);
   });
+  canvas.addEventListener("pointermove", (evento) => {
+    if (gesto === null) {
+      if (evento.pointerType !== "touch") {
+        enfocar(localizarZona(evento));
+        ubicarIndicador(evento);
+      }
+      return;
+    }
+    if (gesto.id !== evento.pointerId) return;
+    const diferenciaX = evento.clientX - gesto.x;
+    const diferenciaY = evento.clientY - gesto.y;
+    if (!gesto.arrastra && Math.hypot(diferenciaX, diferenciaY) < 5) return;
+    gesto.arrastra = true;
+    visor.toggleAttribute("data-arrastrando", true);
+    enfocar();
+    visor.scrollLeft = gesto.izquierda - diferenciaX;
+    visor.scrollTop = gesto.arriba - diferenciaY;
+  });
+  canvas.addEventListener("pointerleave", () => enfocar());
+  canvas.addEventListener("pointerup", (evento) => {
+    if (gesto?.id !== evento.pointerId) return;
+    const arrastro = gesto.arrastra;
+    gesto = null;
+    visor.removeAttribute("data-arrastrando");
+    const limites = visor.getBoundingClientRect();
+    if (arrastro || evento.clientX < limites.left || evento.clientX >= limites.right ||
+        evento.clientY < limites.top || evento.clientY >= limites.bottom) return;
+    const id = localizarZona(evento);
+    enfocar(id);
+    seleccionarDestinoMapa(id, estado, alSeleccionarSala);
+    if (id !== undefined && elegirDestino(id).tipo === "construccion") {
+      indicador.textContent = estado.textContent;
+    }
+    ubicarIndicador(evento);
+  });
+  canvas.addEventListener("lostpointercapture", () => {
+    gesto = null;
+    visor.removeAttribute("data-arrastrando");
+  });
+
+  // Centra el plano horizontalmente la primera vez que la sesión muestra el visor.
+  const centradoInicial = new ResizeObserver(() => {
+    if (visor.clientWidth === 0) return;
+    visor.scrollLeft = (visor.scrollWidth - visor.clientWidth) / 2;
+    centradoInicial.disconnect();
+  });
+  centradoInicial.observe(visor);
 
   for (const sala of catalogoSalas) {
     const selector = sala.estado === "Jugable" ? "#salasAbiertas" : "#otrasZonas";
@@ -221,7 +264,8 @@ export function iniciarMapa(
     boton.type = "button";
     boton.textContent = sala.nombre;
     boton.addEventListener("click", () => {
-      seleccionarDestinoMapa(sala.id, canvas, contexto, estado, alSeleccionarSala);
+      enfocar(sala.id);
+      seleccionarDestinoMapa(sala.id, estado, alSeleccionarSala);
     });
     lista.append(boton);
   }

@@ -58,7 +58,36 @@
     #emotesSala { display: flex; flex-wrap: wrap; gap: .5rem; margin: .75rem 0; }
     #emotesSala button, #volverMapa, #actualizarInventario, #cerrarSesion { color: #175b72; background: #d8edf0; box-shadow: none; }
     #minijuegoComunicacion, #minijuegoCasaEstudiante { margin: 1rem 0; padding: 1rem; border-radius: 14px; background: #f1f7ee; }
-    #mapaCampus { max-width: min(100%, max(370px, 66vh)); margin-inline: auto; }
+    main:has(#mundoCampus:not([hidden]) #vistaMapa:not([hidden])) { max-width: none; }
+    .mundo:has(#vistaMapa:not([hidden])) { grid-template-columns: minmax(0, 1fr); }
+    .mundo:has(#vistaMapa:not([hidden])) .lateral { grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); }
+    .marcoMapa { position: relative; }
+    #visorMapa {
+      height: min(80vh, 1050px);
+      overflow: auto;
+      border-radius: 12px;
+      background: #b8ceb0;
+      overscroll-behavior: contain;
+      touch-action: none;
+      cursor: grab;
+    }
+    #visorMapa[data-zona] { cursor: pointer; }
+    #visorMapa[data-arrastrando] { cursor: grabbing; user-select: none; }
+    #mapaCampus { min-width: 960px; border-radius: 0; }
+    #zonaBajoCursor {
+      position: absolute;
+      top: .75rem;
+      left: .75rem;
+      margin: 0;
+      max-width: calc(100% - 2rem);
+      padding: .5rem .75rem;
+      border-radius: 8px;
+      background: #153e3c;
+      color: white;
+      font-weight: 700;
+      pointer-events: none;
+    }
+    #estadoSeleccion { min-height: 1.5em; }
     .destinosCampus { display: flex; flex-wrap: wrap; gap: .6rem; margin: .65rem 0 1rem; }
     .destinosCampus button { text-align: left; }
     #otrasZonas button { background: #e6f5f3; color: #175b72; box-shadow: none; }
@@ -142,10 +171,15 @@
       <div class="escenario">
       <section id="vistaMapa">
         <h2>Explora el campus</h2>
-        <p>Toca un lugar del plano o elige un destino del directorio.</p>
-        <canvas id="mapaCampus" width="960" height="1140" aria-label="Plano del campus UCAB Guayana" aria-describedby="fuenteMapa"></canvas>
-        <p id="fuenteMapa">Geometría del campus basada en datos de <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© colaboradores de OpenStreetMap</a>.</p>
+        <p>Arrastra el mapa para recorrer el campus y selecciona una zona para verla.</p>
         <p id="estadoSeleccion" aria-live="polite">Selecciona una zona del campus.</p>
+        <div class="marcoMapa">
+          <div id="visorMapa" tabindex="0" role="region" aria-label="Mapa desplazable del campus">
+            <canvas id="mapaCampus" aria-label="Plano del campus UCAB Guayana" aria-describedby="fuenteMapa"></canvas>
+          </div>
+          <p id="zonaBajoCursor" hidden></p>
+        </div>
+        <p id="fuenteMapa">Geometría del campus basada en datos de <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© colaboradores de OpenStreetMap</a>.</p>
         <nav aria-label="Directorio del campus">
           <h3>Salas abiertas</h3>
           <div id="salasAbiertas" class="destinosCampus"></div>
