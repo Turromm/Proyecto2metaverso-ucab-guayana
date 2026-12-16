@@ -1,5 +1,6 @@
 import { deepEqual, equal } from "node:assert/strict";
 import { test } from "node:test";
+import { aparienciaInicial } from "../../shared/src/apariencia.js";
 import { crearMensaje, textoAMensaje } from "../../shared/src/mensaje.js";
 import { conectarSala } from "./clienteMultijugador.js";
 import { crearEstadoSalaLocal, dibujarSalaLocal } from "./salaCliente.js";
@@ -72,4 +73,73 @@ test("dibuja las burbujas de cada jugador junto a su propio avatar", () => {
   dibujarSalaLocal(contexto, estado, { "2": { x: 400, y: 250 } }, "1", {}, { "1": "bailar", "2": "saludar" });
   deepEqual(textos.find((entrada) => entrada.texto === "Baila"), { texto: "Baila", x: 100, y: 218 });
   deepEqual(textos.find((entrada) => entrada.texto === "Saluda"), { texto: "Saluda", x: 400, y: 268 });
+  dibujarSalaLocal(
+    contexto,
+    estado,
+    { "2": { x: 400, y: 250 } },
+    "1",
+    {},
+    { "1": "bailar", "2": "saludar" },
+    {
+      "1": { nombre: "Ana", apariencia: aparienciaInicial },
+      "2": {
+        nombre: "Luis",
+        apariencia: { color: "#3d2314", ropa: "uniforme", accesorio: "gafas" },
+      },
+    },
+  );
+  deepEqual(textos.find((entrada) => entrada.texto === "Ana"), { texto: "Ana", x: 100, y: 218 });
+  deepEqual(textos.find((entrada) => entrada.texto === "Luis"), { texto: "Luis", x: 400, y: 268 });
+  deepEqual(textos.find((entrada) => entrada.texto === "camiseta"), { texto: "camiseta", x: 100, y: 232 });
+  deepEqual(textos.find((entrada) => entrada.texto === "uniforme, gafas"), { texto: "uniforme, gafas", x: 400, y: 282 });
+  deepEqual(textos.find((entrada) => entrada.texto === "Baila" && entrada.y === 250), { texto: "Baila", x: 100, y: 250 });
+  deepEqual(textos.find((entrada) => entrada.texto === "Saluda" && entrada.y === 300), { texto: "Saluda", x: 400, y: 300 });
+});
+
+test("conserva el usuario de quien entra a la sala y lo retira al salir", () => {
+  const original = globalThis.WebSocket;
+  globalThis.WebSocket = SocketFalso as unknown as typeof WebSocket;
+  try {
+    const vistos: Array<Readonly<Record<string, { nombre: string; apariencia: { color: string; ropa: string; accesorio: string } }>>> = [];
+    conectarSala(
+      { usuarioId: 1, nombre: "Ana", ficha: "ficha", venceEn: null },
+      "comunicacionSocial",
+      () => ({ x: 20, y: 30 }),
+      () => {},
+      () => {},
+      () => {},
+      () => {},
+      (nombres) => vistos.push(nombres),
+    );
+    deepEqual(vistos[0], { "1": { nombre: "Ana", apariencia: aparienciaInicial } });
+    const socket = SocketFalso.ultimo;
+    socket.dispatchEvent(new MessageEvent("message", {
+      data: JSON.stringify(crearMensaje("entrarSala", "2", "comunicacionSocial", {
+        jugadorId: "2",
+        nombre: "Luis",
+        color: "#3d2314",
+        ropa: "uniforme",
+        accesorio: "gafas",
+      })),
+    }));
+    socket.dispatchEvent(new MessageEvent("message", {
+      data: JSON.stringify(crearMensaje("entrarSala", "3", "casaEstudiante", {
+        jugadorId: "3",
+        nombre: "Otra",
+        color: "#f1c27d",
+        ropa: "camiseta",
+        accesorio: "ninguno",
+      })),
+    }));
+    deepEqual(vistos.at(-1), {
+      "1": { nombre: "Ana", apariencia: aparienciaInicial },
+      "2": { nombre: "Luis", apariencia: { color: "#3d2314", ropa: "uniforme", accesorio: "gafas" } },
+    });
+    socket.dispatchEvent(new MessageEvent("message", {
+      data: JSON.stringify(crearMensaje("salirSala", "2", "comunicacionSocial", { jugadorId: "2" })),
+    }));
+    deepEqual(vistos.at(-1), { "1": { nombre: "Ana", apariencia: aparienciaInicial } });
+  } finally {
+    globalThis.WebSocket = original;
+  }
 });

@@ -20,6 +20,7 @@ import {
   entregarResultadoDeLaGuia,
   establecerDestinoSala,
   obtenerDestinoSalaDesdeEvento,
+  type AspectoConectado,
   type EstadoSalaLocal,
 } from "./salaCliente.js";
 import { listarZonas } from "./zonasMapa.js";
@@ -407,7 +408,7 @@ const contextoSalaActivo: CanvasRenderingContext2D =
   const vencimientosGesto = new Map<string, ReturnType<typeof setTimeout>>();
 
   let jugadorLocalId: string | null = null;
-  let colorLocal: string = aparienciaInicial.color;
+  let aspectosJugadores: Readonly<Record<string, AspectoConectado>> = {};
   let generacionConexion = 0;
   let partidaComunicacionId: string | null = null;
   let partidaCafetinId: string | null = null;
@@ -438,7 +439,7 @@ const contextoSalaActivo: CanvasRenderingContext2D =
       jugadorLocalId ?? undefined,
       burbujas,
       gestos,
-      colorLocal,
+      aspectosJugadores,
     );
   }
 
@@ -451,6 +452,7 @@ const contextoSalaActivo: CanvasRenderingContext2D =
 
     posicionesRemotas = {};
     jugadorLocalId = null;
+    aspectosJugadores = {};
     for (const vencimiento of vencimientosBurbuja.values()) clearTimeout(vencimiento);
     vencimientosBurbuja.clear();
     burbujas = {};
@@ -562,6 +564,9 @@ const contextoSalaActivo: CanvasRenderingContext2D =
 
     const generacionActual = generacionConexion;
     jugadorLocalId = String(sesion.usuarioId);
+    aspectosJugadores = {
+      [jugadorLocalId]: { nombre: sesion.nombre, apariencia: aparienciaInicial },
+    };
 
     const estadoInicial = crearEstadoSalaLocal(salaId);
     const columnaSpawn = sesion.usuarioId % 4;
@@ -665,6 +670,11 @@ const contextoSalaActivo: CanvasRenderingContext2D =
             vencimientosGesto.delete(jugadorId);
             redibujarSalaActual();
           }, duracionGestoMs));
+          redibujarSalaActual();
+        },
+        (aspectos) => {
+          if (generacionActual !== generacionConexion || estadoSalaActual?.salaId !== salaId) return;
+          aspectosJugadores = aspectos;
           redibujarSalaActual();
         },
       );
@@ -782,7 +792,18 @@ const contextoSalaActivo: CanvasRenderingContext2D =
   const actualizarSesionInventario = iniciarInventario(() => {
     controlAcceso?.soltarSesion();
   }, (color) => {
-    colorLocal = color ?? aparienciaInicial.color;
+    if (jugadorLocalId === null) return;
+    const actual = aspectosJugadores[jugadorLocalId] ?? {
+      nombre: controlAcceso?.obtenerSesion()?.nombre ?? "",
+      apariencia: aparienciaInicial,
+    };
+    aspectosJugadores = {
+      ...aspectosJugadores,
+      [jugadorLocalId]: {
+        nombre: actual.nombre,
+        apariencia: { ...actual.apariencia, color: color ?? aparienciaInicial.color },
+      },
+    };
     redibujarSalaActual();
   });
 

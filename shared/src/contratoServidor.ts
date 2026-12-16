@@ -122,10 +122,11 @@ export type RespuestaAcreditacion =
       readonly ok: false;
       readonly error: ErrorAcreditacion;
     };
-// Aviso de que un estudiante apareció en la sala.
+// Aviso de que un estudiante apareció en la sala, con el aspecto que los demás deben dibujar.
 export interface CargaEntradaJugador {
   jugadorId: string;
   nombre: string;
+  apariencia: import("./apariencia.js").AparienciaAvatar;
 }
 
 // Aviso de que un estudiante dejó la sala o se desconectó.

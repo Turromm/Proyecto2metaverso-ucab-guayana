@@ -1,3 +1,7 @@
+import {
+  aparienciaInicial,
+  type AparienciaAvatar,
+} from "../../shared/src/apariencia.js";
 import { buscarSalaPorId, type IdSala } from "../../shared/src/catalogoSalas.js";
 import { crearMensaje, type Mensaje } from "../../shared/src/mensaje.js";
 import type {
@@ -10,6 +14,7 @@ export interface JugadorEnSala {
   conexionId: string;
   jugadorId: string;
   nombre: string;
+  apariencia: AparienciaAvatar;
   salaId: IdSala;
 }
 
@@ -18,7 +23,20 @@ export interface EntradaJugador {
   conexionId: string;
   jugadorId: string;
   nombre: string;
+  apariencia?: AparienciaAvatar;
   salaId: string;
+}
+
+// Usa el aspecto guardado o el inicial cuando la entrada todavía no lo trae.
+function aparienciaDe(entrada: EntradaJugador): AparienciaAvatar {
+  return entrada.apariencia ?? aparienciaInicial;
+}
+
+// Compara color, ropa y accesorio para no reenviar el mismo aspecto.
+function mismaApariencia(primera: AparienciaAvatar, segunda: AparienciaAvatar): boolean {
+  return primera.color === segunda.color
+    && primera.ropa === segunda.ropa
+    && primera.accesorio === segunda.accesorio;
 }
 
 // Mapa inmutable de quién está en el campus, indexado por la conexión.
@@ -94,6 +112,7 @@ function mensajeEntrada(jugador: JugadorEnSala): Mensaje<CargaEntradaJugador> {
   return crearMensaje("entrarSala", jugador.jugadorId, jugador.salaId, {
     jugadorId: jugador.jugadorId,
     nombre: jugador.nombre,
+    apariencia: jugador.apariencia,
   });
 }
 
@@ -123,6 +142,7 @@ export function entrarJugador(
     conexionId: entrada.conexionId,
     jugadorId: entrada.jugadorId,
     nombre: entrada.nombre,
+    apariencia: aparienciaDe(entrada),
     salaId,
   };
   const yaEnEsta = estado[entrada.conexionId];
@@ -130,7 +150,8 @@ export function entrarJugador(
     yaEnEsta !== undefined &&
     yaEnEsta.jugadorId === jugador.jugadorId &&
     yaEnEsta.salaId === jugador.salaId &&
-    yaEnEsta.nombre === jugador.nombre
+    yaEnEsta.nombre === jugador.nombre &&
+    mismaApariencia(yaEnEsta.apariencia, jugador.apariencia)
   ) {
     return sinCambio(estado);
   }

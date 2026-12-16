@@ -309,6 +309,11 @@ test("registra por HTTP y anuncia entrada y salida por el mismo proceso", async 
     const entradaLuis = textoAMensaje(await conTiempo(avisoParaAna, 2000));
     equal(entradaLuis?.tipo, "entrarSala");
     equal(entradaLuis?.origen, String(cuentaLuis.cuenta.usuarioId));
+    const aspectoLuis = entradaLuis?.carga as { nombre?: string; apariencia?: { ropa?: string; accesorio?: string; color?: string } } | null;
+    equal(aspectoLuis?.nombre, "Luis");
+    equal(aspectoLuis?.apariencia?.color, "#f1c27d");
+    equal(aspectoLuis?.apariencia?.ropa, "camiseta");
+    equal(aspectoLuis?.apariencia?.accesorio, "ninguno");
     equal(textoAMensaje(await conTiempo(propiaLuis, 2000))?.origen, String(cuentaLuis.cuenta.usuarioId));
     equal(textoAMensaje(await conTiempo(companeroDeLuis, 2000))?.origen, String(cuentaAna.cuenta.usuarioId));
 

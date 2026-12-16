@@ -1,3 +1,8 @@
+import {
+  aparienciaInicial,
+  type AparienciaAvatar,
+  type RopaAvatar,
+} from "../../shared/src/apariencia.js";
 import type { IdSala } from "../../shared/src/catalogoSalas.js";
 import type { GestoEmote } from "../../shared/src/contratoServidor.js";
 import {
@@ -75,14 +80,21 @@ const radioClicNpc = 28;
 const rangoProximidadNpc = 58;
 
 /**
-- Define el color principal utilizado para distinguir al jugador local.
+- Usuario y aspecto con los que la sala reconoce a un estudiante conectado.
  */
-const colorAvatar = "#2563eb";
+export interface AspectoConectado {
+  readonly nombre: string;
+  readonly apariencia: AparienciaAvatar;
+}
 
 /**
-- Define el color utilizado para distinguir a jugadores remotos en sala.
+- Color de la prenda, distinto de la paleta de piel, para que la ropa se lea en el avatar.
  */
-const colorAvatarRemoto = "#dc2626";
+const colorRopa: Record<RopaAvatar, string> = {
+  camiseta: "#2563eb",
+  camisa: "#f8fafc",
+  uniforme: "#166534",
+};
 
 /**
 - Define el borde del avatar y del NPC para mantener contraste con las escenas.
@@ -432,30 +444,51 @@ function dibujarNpc(
 }
 
 /**
-- Dibuja el avatar del jugador sobre la escena actual.
+- Dibuja piel, ropa y accesorio del estudiante sobre la escena actual.
  */
 function dibujarAvatar(
   contexto: CanvasRenderingContext2D,
   posicion: Punto,
-  color: string = colorAvatar,
+  apariencia: AparienciaAvatar,
 ): void {
   contexto.save();
 
+  if (apariencia.accesorio === "mochila") {
+    contexto.fillStyle = "#7c4a2d";
+    contexto.fillRect(posicion.x - radioAvatar - 6, posicion.y - 4, 8, 16);
+  }
+
   contexto.beginPath();
-  contexto.arc(
-    posicion.x,
-    posicion.y,
-    radioAvatar,
-    0,
-    Math.PI * 2,
-  );
-
-  contexto.fillStyle = color;
+  contexto.arc(posicion.x, posicion.y + 4, radioAvatar - 2, 0, Math.PI * 2);
+  contexto.fillStyle = colorRopa[apariencia.ropa];
   contexto.fill();
-
   contexto.strokeStyle = bordeAvatar;
-  contexto.lineWidth = 3;
+  contexto.lineWidth = 2;
   contexto.stroke();
+
+  contexto.beginPath();
+  contexto.arc(posicion.x, posicion.y - 6, 8, 0, Math.PI * 2);
+  contexto.fillStyle = apariencia.color;
+  contexto.fill();
+  contexto.stroke();
+
+  if (apariencia.accesorio === "gorra") {
+    contexto.fillStyle = "#1e293b";
+    contexto.beginPath();
+    contexto.arc(posicion.x, posicion.y - 8, 8, Math.PI, 0);
+    contexto.fill();
+  }
+
+  if (apariencia.accesorio === "gafas") {
+    contexto.strokeStyle = "#172c3d";
+    contexto.lineWidth = 1.5;
+    contexto.beginPath();
+    contexto.arc(posicion.x - 3, posicion.y - 6, 2.2, 0, Math.PI * 2);
+    contexto.stroke();
+    contexto.beginPath();
+    contexto.arc(posicion.x + 3, posicion.y - 6, 2.2, 0, Math.PI * 2);
+    contexto.stroke();
+  }
 
   contexto.restore();
 }
@@ -467,18 +500,77 @@ const rotuloGesto: Record<GestoEmote, string> = {
   sentarse: "Sentado",
 };
 
-// Escribe el gesto bajo el avatar para que no tape la burbuja del chat.
-function dibujarGesto(
+// Separa el gesto del usuario y de la línea de ropa para que no se pisen.
+const separacionRotulo = 32;
+
+// Resume ropa y accesorio en una línea legible bajo el usuario.
+function textoEspecificaciones(apariencia: AparienciaAvatar): string {
+  if (apariencia.accesorio === "ninguno") {
+    return apariencia.ropa;
+  }
+  return `${apariencia.ropa}, ${apariencia.accesorio}`;
+}
+
+// Escribe el usuario y su aspecto bajo el avatar mientras se desplaza por la sala.
+function dibujarRotuloJugador(
   contexto: CanvasRenderingContext2D,
   posicion: Punto,
-  gesto: GestoEmote,
+  aspecto: AspectoConectado,
 ): void {
+  const visible = aspecto.nombre.trim();
+  if (visible.length === 0) {
+    return;
+  }
+
   contexto.save();
   contexto.font = "12px sans-serif";
   contexto.fillStyle = "#172c3d";
   contexto.textAlign = "center";
   contexto.textBaseline = "top";
-  contexto.fillText(rotuloGesto[gesto], posicion.x, posicion.y + radioAvatar + 4);
+  contexto.fillText(visible, posicion.x, posicion.y + radioAvatar + 4);
+  contexto.fillText(
+    textoEspecificaciones(aspecto.apariencia),
+    posicion.x,
+    posicion.y + radioAvatar + 18,
+  );
+  contexto.restore();
+}
+
+// Devuelve el aspecto conocido de un estudiante conectado, si la sala ya lo recibió.
+function aspectoDe(
+  aspectos: Readonly<Record<string, AspectoConectado>>,
+  jugadorId: string | undefined,
+): AspectoConectado | undefined {
+  if (jugadorId === undefined) {
+    return undefined;
+  }
+
+  const aspecto = aspectos[jugadorId];
+  if (aspecto === undefined || aspecto.nombre.trim().length === 0) {
+    return undefined;
+  }
+
+  return aspecto;
+}
+
+// Escribe el gesto bajo el avatar para que no tape la burbuja del chat ni el nombre.
+function dibujarGesto(
+  contexto: CanvasRenderingContext2D,
+  posicion: Punto,
+  gesto: GestoEmote,
+  bajoNombre = false,
+): void {
+  const desplazar = bajoNombre ? separacionRotulo : 0;
+  contexto.save();
+  contexto.font = "12px sans-serif";
+  contexto.fillStyle = "#172c3d";
+  contexto.textAlign = "center";
+  contexto.textBaseline = "top";
+  contexto.fillText(
+    rotuloGesto[gesto],
+    posicion.x,
+    posicion.y + radioAvatar + 4 + desplazar,
+  );
   contexto.restore();
 }
 
@@ -536,7 +628,7 @@ function dibujarAvisoMinijuego(
 }
 
 /**
-- Redibuja la escena, los NPC, los avatares, el chat y el gesto activo de cada uno.
+- Redibuja la escena, los NPC, los avatares con su usuario, el chat y el gesto activo.
  */
 export function dibujarSalaLocal(
   contexto: CanvasRenderingContext2D,
@@ -545,7 +637,7 @@ export function dibujarSalaLocal(
   jugadorLocalId?: string,
   burbujas: Readonly<Record<string, string>> = {},
   gestos: Readonly<Record<string, GestoEmote>> = {},
-  colorLocal: string = colorAvatar,
+  aspectos: Readonly<Record<string, AspectoConectado>> = {},
 ): void {
   const escena = buscarEscenaSala(estado.salaId);
 
@@ -567,11 +659,19 @@ export function dibujarSalaLocal(
   if (estado.minijuegoAbierto !== null) {
     dibujarAvisoMinijuego(contexto, estado.minijuegoAbierto.aviso);
   }
-  dibujarAvatar(contexto, estado.posicion, colorLocal);
+  const aspectoLocal = aspectoDe(aspectos, jugadorLocalId);
+  dibujarAvatar(contexto, estado.posicion, aspectoLocal?.apariencia ?? aparienciaInicial);
+  if (aspectoLocal !== undefined) {
+    dibujarRotuloJugador(contexto, estado.posicion, aspectoLocal);
+  }
 
   for (const [jugadorId, posicion] of Object.entries(posicionesRemotas)) {
     if (jugadorId === jugadorLocalId) continue;
-    dibujarAvatar(contexto, posicion, colorAvatarRemoto);
+    const aspectoRemoto = aspectoDe(aspectos, jugadorId);
+    dibujarAvatar(contexto, posicion, aspectoRemoto?.apariencia ?? aparienciaInicial);
+    if (aspectoRemoto !== undefined) {
+      dibujarRotuloJugador(contexto, posicion, aspectoRemoto);
+    }
   }
 
   if (jugadorLocalId !== undefined && burbujas[jugadorLocalId] !== undefined) {
@@ -585,13 +685,13 @@ export function dibujarSalaLocal(
   if (jugadorLocalId !== undefined) {
     const gestoLocal = gestos[jugadorLocalId];
     if (gestoLocal !== undefined) {
-      dibujarGesto(contexto, estado.posicion, gestoLocal);
+      dibujarGesto(contexto, estado.posicion, gestoLocal, aspectoLocal !== undefined);
     }
   }
   for (const [jugadorId, posicion] of Object.entries(posicionesRemotas)) {
     const gesto = gestos[jugadorId];
     if (jugadorId !== jugadorLocalId && gesto !== undefined) {
-      dibujarGesto(contexto, posicion, gesto);
+      dibujarGesto(contexto, posicion, gesto, aspectoDe(aspectos, jugadorId) !== undefined);
     }
   }
 }

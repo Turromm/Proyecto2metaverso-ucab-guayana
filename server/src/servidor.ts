@@ -1,6 +1,7 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { pathToFileURL } from "node:url";
 import { mkdirSync, readFileSync } from "node:fs";
+import { aparienciaInicial } from "../../shared/src/apariencia.js";
 import { crearMensaje, mensajeATexto, textoAMensaje } from "../../shared/src/mensaje.js";
 import { anchoSala, altoSala } from "../../shared/src/dimensionesSalas.js";
 import type { Punto } from "../../shared/src/movimiento.js";
@@ -504,6 +505,10 @@ if (
     const anterior =
       estado[conexionId];
 
+    const aspecto = opciones.persistencia.recuperarApariencia(
+      Number(sesion.usuarioId),
+    );
+
     aplicar(
       entrarJugador(
         estado,
@@ -513,6 +518,7 @@ if (
             sesion.usuarioId,
           nombre:
             sesion.nombre,
+          apariencia: aspecto.ok ? aspecto.apariencia : aparienciaInicial,
           salaId:
             mensaje.salaId,
         },

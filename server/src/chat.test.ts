@@ -3,6 +3,7 @@ import {
   ok,
 } from "node:assert/strict";
 import { test } from "node:test";
+import { aparienciaInicial } from "../../shared/src/apariencia.js";
 import { crearMensaje } from "../../shared/src/mensaje.js";
 import {
   aceptarMensajeChat,
@@ -21,6 +22,7 @@ function contextoValido(): ContextoChat {
       conexionId: "conexion-1",
       jugadorId: "7",
       nombre: "Andres",
+      apariencia: aparienciaInicial,
       salaId: "comunicacionSocial",
     },
   };
