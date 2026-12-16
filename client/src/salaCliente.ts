@@ -515,7 +515,28 @@ function dibujarNpc(
   contexto.lineWidth = 3;
   contexto.stroke();
 
-  contexto.font = "12px sans-serif";
+  // Una cara y una señal de misión distinguen al guía sin modificar su área de interacción.
+  contexto.beginPath();
+  contexto.arc(npc.posicion.x, npc.posicion.y - 4, 7, 0, Math.PI * 2);
+  contexto.fillStyle = "#ffdbb4";
+  contexto.fill();
+  contexto.fillStyle = "#294653";
+  contexto.fillRect(npc.posicion.x - 4, npc.posicion.y - 5, 2, 2);
+  contexto.fillRect(npc.posicion.x + 2, npc.posicion.y - 5, 2, 2);
+  if (npc.esGuia && !npc.dialogoVisible) {
+    contexto.fillStyle = "#ffcf64";
+    contexto.fillRect(npc.posicion.x - 8, npc.posicion.y - 37, 16, 19);
+    contexto.strokeStyle = "#93591e";
+    contexto.lineWidth = 2;
+    contexto.strokeRect(npc.posicion.x - 8, npc.posicion.y - 37, 16, 19);
+    contexto.fillStyle = "#70451e";
+    contexto.font = "bold 15px sans-serif";
+    contexto.textAlign = "center";
+    contexto.textBaseline = "middle";
+    contexto.fillText("!", npc.posicion.x, npc.posicion.y - 27);
+  }
+
+  contexto.font = "bold 13px sans-serif";
   contexto.textAlign = "center";
   contexto.textBaseline = "top";
   contexto.fillStyle = "#172c3d";

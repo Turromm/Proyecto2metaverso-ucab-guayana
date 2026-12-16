@@ -357,17 +357,49 @@ function dibujarDetalle(
   contexto: CanvasRenderingContext2D,
   zona: ZonaEscena,
 ): void {
-  contexto.fillStyle = "#8aa0b4";
+  // Objetos ilustrados sobre el plano: conservan la geometría y no bloquean el movimiento.
   if (zona.id === "redaccion") {
-    const margen = 28;
-    const anchoPieza = zona.ancho - margen * 2;
     for (let fila = 0; fila < 3; fila += 1) {
-      contexto.fillRect(zona.x + margen, zona.y + 70 + fila * 90, anchoPieza, 36);
+      const y = zona.y + 75 + fila * 90;
+      contexto.fillStyle = "#aa7553";
+      contexto.fillRect(zona.x + 28, y + 8, zona.ancho - 56, 40);
+      contexto.fillStyle = "#e8bd83";
+      contexto.fillRect(zona.x + 28, y, zona.ancho - 56, 38);
+      contexto.strokeStyle = "#805944";
+      contexto.lineWidth = 3;
+      contexto.strokeRect(zona.x + 28, y, zona.ancho - 56, 38);
+      for (let columna = 0; columna < 3; columna += 1) {
+        const x = zona.x + 48 + columna * 116;
+        contexto.fillStyle = "#385b6a";
+        contexto.fillRect(x, y - 13, 48, 29);
+        contexto.fillStyle = "#96d5d8";
+        contexto.fillRect(x + 4, y - 9, 40, 20);
+        contexto.fillStyle = "#f8f3df";
+        contexto.fillRect(x + 56, y + 10, 28, 18);
+      }
     }
     return;
   }
-  if (zona.id === "cabina" || zona.id === "estudio") {
-    contexto.fillRect(zona.x + 24, zona.y + 64, zona.ancho - 48, zona.alto - 96);
+  if (zona.id === "cabina") {
+    contexto.fillStyle = "#56798a";
+    contexto.fillRect(zona.x + 22, zona.y + 72, zona.ancho - 44, zona.alto - 104);
+    contexto.fillStyle = "#315463";
+    contexto.fillRect(zona.x + 47, zona.y + 96, zona.ancho - 94, 55);
+    contexto.fillStyle = "#f3c25c";
+    for (let i = 0; i < 5; i += 1) contexto.fillRect(zona.x + 58 + i * 22, zona.y + 112, 10, 20);
+  }
+  if (zona.id === "estudio") {
+    contexto.fillStyle = "#54767a";
+    contexto.fillRect(zona.x + 24, zona.y + 68, zona.ancho - 48, zona.alto - 100);
+    contexto.fillStyle = "#91bda8";
+    contexto.fillRect(zona.x + 35, zona.y + 78, zona.ancho - 70, zona.alto - 122);
+    contexto.fillStyle = "#c77e5c";
+    contexto.fillRect(zona.x + 105, zona.y + 125, 180, 45);
+    contexto.fillStyle = "#e5ac7d";
+    contexto.fillRect(zona.x + 105, zona.y + 117, 180, 40);
+    contexto.fillStyle = "#315463";
+    contexto.fillRect(zona.x + 310, zona.y + 92, 45, 38);
+    contexto.fillRect(zona.x + 326, zona.y + 130, 10, 54);
   }
 }
 

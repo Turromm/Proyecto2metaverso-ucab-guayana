@@ -896,7 +896,7 @@ const contextoSalaActivo: CanvasRenderingContext2D =
 
   const actualizarSesionInventario = iniciarInventario(() => {
     controlAcceso?.soltarSesion();
-  }, (color) => {
+  }, (apariencia) => {
     if (jugadorLocalId === null) return;
     const actual = aspectosJugadores[jugadorLocalId] ?? {
       nombre: controlAcceso?.obtenerSesion()?.nombre ?? "",
@@ -906,7 +906,7 @@ const contextoSalaActivo: CanvasRenderingContext2D =
       ...aspectosJugadores,
       [jugadorLocalId]: {
         nombre: actual.nombre,
-        apariencia: { ...actual.apariencia, color: color ?? aparienciaInicial.color },
+        apariencia: apariencia ?? aparienciaInicial,
       },
     };
     redibujarSalaActual();
