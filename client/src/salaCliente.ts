@@ -545,6 +545,7 @@ export function dibujarSalaLocal(
   jugadorLocalId?: string,
   burbujas: Readonly<Record<string, string>> = {},
   gestos: Readonly<Record<string, GestoEmote>> = {},
+  colorLocal: string = colorAvatar,
 ): void {
   const escena = buscarEscenaSala(estado.salaId);
 
@@ -566,7 +567,7 @@ export function dibujarSalaLocal(
   if (estado.minijuegoAbierto !== null) {
     dibujarAvisoMinijuego(contexto, estado.minijuegoAbierto.aviso);
   }
-  dibujarAvatar(contexto, estado.posicion);
+  dibujarAvatar(contexto, estado.posicion, colorLocal);
 
   for (const [jugadorId, posicion] of Object.entries(posicionesRemotas)) {
     if (jugadorId === jugadorLocalId) continue;

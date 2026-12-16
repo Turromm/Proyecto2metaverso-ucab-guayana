@@ -4,6 +4,7 @@ import {
   coloresAvatar,
   ropasAvatar,
   validarApariencia,
+  type ColorAvatar,
 } from "../../shared/src/apariencia.js";
 import { crearMensaje, leerMensaje } from "../../shared/src/mensaje.js";
 import { origenServidor, sesionDisponible, type SesionCliente } from "./acceso.js";
@@ -38,7 +39,7 @@ function llenarOpciones(selector: HTMLSelectElement, valores: readonly string[])
 }
 
 // Vincula el panel a la sesión, permite guardar la apariencia y avisa si el servidor ya no reconoce la ficha.
-export function iniciarInventario(alSesionRechazada: () => void): (sesion: SesionCliente | null) => void {
+export function iniciarInventario(alSesionRechazada: () => void, alCambiarColor: (color: ColorAvatar | null) => void): (sesion: SesionCliente | null) => void {
   const panel = document.querySelector<HTMLElement>("#panelInventario")!;
   const datos = document.querySelector<HTMLElement>("#datosInventario")!;
   const estado = document.querySelector<HTMLElement>("#estadoInventario")!;
@@ -48,13 +49,27 @@ export function iniciarInventario(alSesionRechazada: () => void): (sesion: Sesio
   const apariencia = document.querySelector<HTMLElement>("#aparienciaInventario")!;
   const actualizar = document.querySelector<HTMLButtonElement>("#actualizarInventario")!;
   const formulario = document.querySelector<HTMLFormElement>("#formApariencia")!;
-  const color = document.querySelector<HTMLSelectElement>("#aparienciaColor")!;
+  const colores = document.querySelector<HTMLFieldSetElement>("#aparienciaColor")!;
   const ropa = document.querySelector<HTMLSelectElement>("#aparienciaRopa")!;
   const accesorio = document.querySelector<HTMLSelectElement>("#aparienciaAccesorio")!;
   let sesionActual: SesionCliente | null = null;
   let generacion = 0;
 
-  llenarOpciones(color, coloresAvatar);
+  const nombresColores = ["Dorado", "Claro", "Miel", "Canela", "Marrón", "Marrón oscuro"];
+  coloresAvatar.forEach((valor, indice) => {
+    const etiqueta = document.createElement("label");
+    etiqueta.style.cssText = "display:inline-flex;align-items:center;gap:0.35rem;margin:0.35rem;cursor:pointer";
+    const opcion = document.createElement("input");
+    opcion.type = "radio";
+    opcion.name = "colorAvatar";
+    opcion.value = valor;
+    opcion.required = true;
+    const muestra = document.createElement("span");
+    muestra.style.cssText = `display:inline-block;width:1.5rem;height:1.5rem;border:1px solid #555;border-radius:50%;background-color:${valor}`;
+    muestra.setAttribute("aria-hidden", "true");
+    etiqueta.append(opcion, muestra, document.createTextNode(nombresColores[indice] ?? "Tono"));
+    colores.append(etiqueta);
+  });
   llenarOpciones(ropa, ropasAvatar);
   llenarOpciones(accesorio, accesoriosAvatar);
 
@@ -94,8 +109,10 @@ export function iniciarInventario(alSesionRechazada: () => void): (sesion: Sesio
         objetos.append(elemento);
       }
       vacio.hidden = perfil.inventario.length !== 0;
-      apariencia.textContent = `Color: ${perfil.avatar.color}; ropa: ${perfil.avatar.ropa}; accesorio: ${perfil.avatar.accesorio}.`;
-      color.value = perfil.avatar.color;
+      apariencia.textContent = `Color: ${nombresColores[coloresAvatar.indexOf(perfil.avatar.color)]}; ropa: ${perfil.avatar.ropa}; accesorio: ${perfil.avatar.accesorio}.`;
+      const colorSeleccionado = colores.querySelector<HTMLInputElement>(`input[value="${perfil.avatar.color}"]`);
+      if (colorSeleccionado !== null) colorSeleccionado.checked = true;
+      alCambiarColor(perfil.avatar.color);
       ropa.value = perfil.avatar.ropa;
       accesorio.value = perfil.avatar.accesorio;
       datos.hidden = false;
@@ -115,7 +132,7 @@ export function iniciarInventario(alSesionRechazada: () => void): (sesion: Sesio
       return;
     }
     const elegida = validarApariencia({
-      color: color.value,
+      color: colores.querySelector<HTMLInputElement>('input[name="colorAvatar"]:checked')?.value,
       ropa: ropa.value,
       accesorio: accesorio.value,
     });
@@ -153,6 +170,7 @@ export function iniciarInventario(alSesionRechazada: () => void): (sesion: Sesio
   return (sesion) => {
     sesionActual = sesion;
     generacion += 1;
+    if (sesion === null) alCambiarColor(null);
     panel.hidden = sesion === null;
     datos.hidden = true;
     objetos.replaceChildren();

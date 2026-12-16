@@ -24,6 +24,7 @@ import {
 } from "./salaCliente.js";
 import { listarZonas } from "./zonasMapa.js";
 import { iniciarInventario } from "./inventario.js";
+import { aparienciaInicial } from "../../shared/src/apariencia.js";
 import { iniciarMinijuegoComunicacion } from "./minijuegoComunicacion.js";
 import { iniciarMinijuegoCasaEstudiante } from "./minijuegoCasaEstudiante.js";
 import { acreditarRecorridoCafetin } from "./recorridoCafetin.js";
@@ -404,6 +405,7 @@ const contextoSalaActivo: CanvasRenderingContext2D =
   const vencimientosGesto = new Map<string, ReturnType<typeof setTimeout>>();
 
   let jugadorLocalId: string | null = null;
+  let colorLocal: string = aparienciaInicial.color;
   let generacionConexion = 0;
   let partidaComunicacionId: string | null = null;
   let partidaCafetinId: string | null = null;
@@ -434,6 +436,7 @@ const contextoSalaActivo: CanvasRenderingContext2D =
       jugadorLocalId ?? undefined,
       burbujas,
       gestos,
+      colorLocal,
     );
   }
 
@@ -776,6 +779,9 @@ const contextoSalaActivo: CanvasRenderingContext2D =
 
   const actualizarSesionInventario = iniciarInventario(() => {
     controlAcceso?.soltarSesion();
+  }, (color) => {
+    colorLocal = color ?? aparienciaInicial.color;
+    redibujarSalaActual();
   });
 
   controlAcceso =
