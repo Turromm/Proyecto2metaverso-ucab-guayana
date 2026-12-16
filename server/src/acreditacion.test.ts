@@ -183,6 +183,10 @@ test("acredita monedas una sola vez por partida, rechaza concurrencia duplicada 
     ok(cargaPerfil !== undefined);
     if (cargaPerfil === undefined) throw new Error("El perfil no fue recibido.");
     equal(cargaPerfil.monedas, monedasPorPartidaCompletada * 2);
+    const perfilEnDisco = persistenciaReiniciada.recuperarPerfil(usuarioId);
+    equal(perfilEnDisco?.inventario.map((objeto) => objeto.id).sort().join(","), "credencial-ods16,termo-ods12");
+    equal(perfilEnDisco?.puntajes["casaEstudiante"], 5);
+    equal(perfilEnDisco?.puntajes["comunicacionSocial"], 5);
   } finally {
     await servidorReiniciado.cerrar();
     persistenciaReiniciada.cerrar();

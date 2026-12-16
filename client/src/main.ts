@@ -8,6 +8,7 @@ import {
   type ControlAcceso,
 } from "./interfazAcceso.js";
 import {
+  avanzarAmbientacionSala,
   avanzarSalaLocal,
   avatarEnDestino,
   buscarEscenaSala,
@@ -21,7 +22,7 @@ import {
 } from "./salaCliente.js";
 import { altoMapa, anchoMapa, buscarZonaEnPunto } from "./zonasMapa.js";
 import { iniciarInventario } from "./inventario.js";
-import { aparienciaInicial } from "../../shared/src/apariencia.js";
+import { aparienciaInicial, type AparienciaAvatar } from "../../shared/src/apariencia.js";
 import { iniciarMinijuegoComunicacion } from "./minijuegoComunicacion.js";
 import { iniciarMinijuegoCasaEstudiante } from "./minijuegoCasaEstudiante.js";
 import { acreditarRecorridoCafetin } from "./recorridoCafetin.js";
@@ -505,6 +506,7 @@ const contextoSalaActivo: CanvasRenderingContext2D =
   const vencimientosGesto = new Map<string, ReturnType<typeof setTimeout>>();
 
   let jugadorLocalId: string | null = null;
+  let aparienciaLocal: AparienciaAvatar = aparienciaInicial;
   let aspectosJugadores: Readonly<Record<string, AspectoConectado>> = {};
   let generacionConexion = 0;
   let partidaComunicacionId: string | null = null;
@@ -537,8 +539,16 @@ const contextoSalaActivo: CanvasRenderingContext2D =
       burbujas,
       gestos,
       aspectosJugadores,
+      Date.now() / 160,
     );
   }
+
+  // Pulso ambiental: mueve a los NPC no guías y anima gestos aunque el avatar esté quieto.
+  setInterval(() => {
+    if (estadoSalaActual === null) return;
+    estadoSalaActual = avanzarAmbientacionSala(estadoSalaActual);
+    redibujarSalaActual();
+  }, 120);
 
   function cerrarConexionMultijugador(): void {
     generacionConexion += 1;
@@ -664,7 +674,7 @@ const contextoSalaActivo: CanvasRenderingContext2D =
     const generacionActual = generacionConexion;
     jugadorLocalId = String(sesion.usuarioId);
     aspectosJugadores = {
-      [jugadorLocalId]: { nombre: sesion.nombre, apariencia: aparienciaInicial },
+      [jugadorLocalId]: { nombre: sesion.nombre, apariencia: aparienciaLocal },
     };
 
     const estadoInicial = crearEstadoSalaLocal(salaId);
@@ -780,6 +790,7 @@ const contextoSalaActivo: CanvasRenderingContext2D =
           aspectosJugadores = aspectos;
           redibujarSalaActual();
         },
+        aparienciaLocal,
       );
     } catch {
       estadoSala.textContent =
@@ -897,16 +908,14 @@ const contextoSalaActivo: CanvasRenderingContext2D =
   const actualizarSesionInventario = iniciarInventario(() => {
     controlAcceso?.soltarSesion();
   }, (apariencia) => {
+    aparienciaLocal = apariencia ?? aparienciaInicial;
     if (jugadorLocalId === null) return;
-    const actual = aspectosJugadores[jugadorLocalId] ?? {
-      nombre: controlAcceso?.obtenerSesion()?.nombre ?? "",
-      apariencia: aparienciaInicial,
-    };
+    const actual = aspectosJugadores[jugadorLocalId];
     aspectosJugadores = {
       ...aspectosJugadores,
       [jugadorLocalId]: {
-        nombre: actual.nombre,
-        apariencia: apariencia ?? aparienciaInicial,
+        nombre: actual?.nombre ?? controlAcceso?.obtenerSesion()?.nombre ?? "",
+        apariencia: aparienciaLocal,
       },
     };
     redibujarSalaActual();

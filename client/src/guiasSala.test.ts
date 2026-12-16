@@ -7,6 +7,7 @@ import {
 } from "../../shared/src/dimensionesSalas.js";
 import { decisionesPorRonda, evaluarRonda, type Decision, type RondaDecisiones } from "../../shared/src/motorDecisiones.js";
 import {
+  avanzarAmbientacionSala,
   avanzarSalaLocal,
   avatarEnDestino,
   crearEstadoSalaLocal,
@@ -224,6 +225,31 @@ test("el cafetin muestra a Mateo y Sofia, reacciona a la cercania y mantiene el 
   const nuevaVisita = crearEstadoSalaLocal("casaEstudiante");
   equal(nuevaVisita.minijuegoAbierto, null);
   equal(nuevaVisita.npcs.every((npc) => npc.indiceDialogo === 0 && !npc.dialogoVisible), true);
+});
+
+test("los NPC no guías cambian de sitio, dicen frases al azar y siguen transitables", () => {
+  for (const sala of ["comunicacionSocial", "casaEstudiante"] as const) {
+    const inicial = crearEstadoSalaLocal(sala);
+    const movil = inicial.npcs.find((npc) => !npc.esGuia);
+    if (movil === undefined) throw new Error("falta el NPC móvil");
+    const guiaAntes = guiaDe(inicial).posicion;
+    let actual = inicial;
+    const indices = new Set<number>();
+    const azares = [0, 0.99, 0.5, 0.3];
+    for (let paso = 0; paso < 200; paso += 1) {
+      actual = avanzarAmbientacionSala(actual, () => azares[paso % azares.length] ?? 0);
+      const npc = actual.npcs.find((habitante) => habitante.id === movil.id);
+      if (npc !== undefined) indices.add(npc.indiceDialogo);
+    }
+    const despues = actual.npcs.find((habitante) => habitante.id === movil.id);
+    ok(despues !== undefined && (despues.posicion.x !== movil.posicion.x || despues.posicion.y !== movil.posicion.y));
+    ok(indices.size > 1);
+    equal(guiaDe(actual).posicion.x, guiaAntes.x);
+    equal(guiaDe(actual).posicion.y, guiaAntes.y);
+    if (sala === "casaEstudiante" && despues !== undefined) {
+      ok(esPuntoTransitableCasaEstudiante(despues.posicion));
+    }
+  }
 });
 
 test("casa del estudiante ubica a los NPC en zonas reales e impide caminar por el área morada NO", () => {

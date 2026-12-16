@@ -96,6 +96,29 @@ test("dibuja las burbujas de cada jugador junto a su propio avatar", () => {
   deepEqual(textos.find((entrada) => entrada.texto === "Saluda" && entrada.y === 300), { texto: "Saluda", x: 400, y: 300 });
 });
 
+test("lee la apariencia anidada que anuncia el servidor al entrar o cambiar de aspecto", () => {
+  const original = globalThis.WebSocket;
+  globalThis.WebSocket = SocketFalso as unknown as typeof WebSocket;
+  try {
+    const vistos: Array<Readonly<Record<string, { nombre: string; apariencia: { color: string; ropa: string; accesorio: string } }>>> = [];
+    conectarSala(
+      { usuarioId: 1, nombre: "Ana", ficha: "ficha", venceEn: null },
+      "casaEstudiante", () => ({ x: 20, y: 30 }), () => {}, () => {}, () => {}, () => {},
+      (aspectos) => vistos.push(aspectos),
+    );
+    SocketFalso.ultimo.dispatchEvent(new MessageEvent("message", {
+      data: JSON.stringify(crearMensaje("entrarSala", "2", "casaEstudiante", {
+        jugadorId: "2",
+        nombre: "Luis",
+        apariencia: { color: "#3d2314", ropa: "uniforme", accesorio: "gafas" },
+      })),
+    }));
+    deepEqual(vistos.at(-1)?.["2"]?.apariencia, { color: "#3d2314", ropa: "uniforme", accesorio: "gafas" });
+  } finally {
+    globalThis.WebSocket = original;
+  }
+});
+
 test("conserva el usuario de quien entra a la sala y lo retira al salir", () => {
   const original = globalThis.WebSocket;
   globalThis.WebSocket = SocketFalso as unknown as typeof WebSocket;
