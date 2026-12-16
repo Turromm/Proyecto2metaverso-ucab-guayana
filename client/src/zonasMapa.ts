@@ -1,146 +1,46 @@
-export type IdZona =
-  | "plazaBibliotecaJardin"
-  | "biblioteca"
-  | "cajaNegra"
-  | "canchas"
-  | "casaEstudiante"
-  | "anfiteatro"
-  | "constanzaVerolini"
-  | "moduloAr"
-  | "moduloA2"
-  | "moduloA4"
-  | "escuelaIngenieriaInformatica"
-  | "padelEstacionamiento"
-  | "escuelaIngenieriaIndustrial"
-  | "comunicacionSocial"
-  | "desarrolloEstudiantil";
+import type { IdSala } from "../../shared/src/catalogoSalas.js";
 
-type ListaQueCubreZonas<Lista extends readonly IdZona[]> =
-  Exclude<IdZona, Lista[number]> extends never ? Lista : never;
+import { planoCampus, type PuntoPlano } from "./planoCampus.js";
 
-export const idsZona: ListaQueCubreZonas<
-  [
-    "plazaBibliotecaJardin",
-    "biblioteca",
-    "cajaNegra",
-    "canchas",
-    "casaEstudiante",
-    "anfiteatro",
-    "constanzaVerolini",
-    "moduloAr",
-    "moduloA2",
-    "moduloA4",
-    "escuelaIngenieriaInformatica",
-    "padelEstacionamiento",
-    "escuelaIngenieriaIndustrial",
-    "comunicacionSocial",
-    "desarrolloEstudiantil",
-  ]
-> = [
-  "plazaBibliotecaJardin",
-  "biblioteca",
-  "cajaNegra",
-  "canchas",
-  "casaEstudiante",
-  "anfiteatro",
-  "constanzaVerolini",
-  "moduloAr",
-  "moduloA2",
-  "moduloA4",
-  "escuelaIngenieriaInformatica",
-  "padelEstacionamiento",
-  "escuelaIngenieriaIndustrial",
-  "comunicacionSocial",
-  "desarrolloEstudiantil",
-];
-
-export interface RectanguloMapa {
-  x: number;
-  y: number;
-  ancho: number;
-  alto: number;
+// Huella simplificada de un recinto identificable en las referencias.
+export interface ZonaMapa {
+  readonly id: IdSala;
+  readonly contorno: readonly PuntoPlano[];
 }
 
-export interface ZonaMapa extends RectanguloMapa {
-  id: IdZona;
-}
-
+// La proporción del lienzo conserva la escala relativa del trazado al redimensionarlo.
 export const anchoMapa = 960;
-export const altoMapa = 640;
+// El mismo alto se usa para dibujar y convertir entradas del navegador.
+export const altoMapa = 1140;
 
-export const zonasMapa: Record<IdZona, RectanguloMapa> = {
-  plazaBibliotecaJardin: { x: 208, y: 138, ancho: 372, alto: 150 },
-  biblioteca: { x: 16, y: 138, ancho: 180, alto: 150 },
-  cajaNegra: { x: 592, y: 300, ancho: 352, alto: 140 },
-  canchas: { x: 16, y: 452, ancho: 372, alto: 172 },
-  casaEstudiante: { x: 208, y: 300, ancho: 180, alto: 140 },
-  anfiteatro: { x: 592, y: 218, ancho: 352, alto: 70 },
-  constanzaVerolini: { x: 592, y: 138, ancho: 352, alto: 68 },
-  moduloAr: { x: 16, y: 16, ancho: 180, alto: 110 },
-  moduloA2: { x: 208, y: 16, ancho: 180, alto: 110 },
-  moduloA4: { x: 400, y: 16, ancho: 180, alto: 110 },
-  escuelaIngenieriaInformatica: { x: 592, y: 16, ancho: 180, alto: 110 },
-  padelEstacionamiento: { x: 400, y: 452, ancho: 544, alto: 172 },
-  escuelaIngenieriaIndustrial: { x: 784, y: 16, ancho: 160, alto: 110 },
-  comunicacionSocial: { x: 16, y: 300, ancho: 180, alto: 140 },
-  desarrolloEstudiantil: { x: 400, y: 300, ancho: 180, alto: 140 },
-};
+// El radio coincide con el marcador visible de los lugares registrados como un punto.
+export const radioHito = 12;
 
-function copiarRectangulo(rectangulo: RectanguloMapa): RectanguloMapa {
-  return {
-    x: rectangulo.x,
-    y: rectangulo.y,
-    ancho: rectangulo.ancho,
-    alto: rectangulo.alto,
-  };
-}
+// Las áreas seleccionables se obtienen del extracto que también pinta el plano.
+export const zonasMapa: readonly ZonaMapa[] = planoCampus.flatMap(([, contorno, id]) =>
+  id === undefined ? [] : [{ id, contorno }],
+);
 
-export function rectanguloDe(id: IdZona): RectanguloMapa {
-  return copiarRectangulo(zonasMapa[id]);
-}
-
-export function zonaDe(id: IdZona): ZonaMapa {
-  return {
-    id,
-    ...rectanguloDe(id),
-  };
-}
-
-export function listarZonas(): ZonaMapa[] {
-  const zonas: ZonaMapa[] = [];
-  for (const id of idsZona) {
-    zonas.push(zonaDe(id));
-  }
-  return zonas;
-}
-
-export function bordeDerecho(rectangulo: RectanguloMapa): number {
-  return rectangulo.x + rectangulo.ancho;
-}
-
-export function bordeInferior(rectangulo: RectanguloMapa): number {
-  return rectangulo.y + rectangulo.alto;
-}
-
-// Recibe un rectángulo y devuelve true si queda entero dentro del mapa, con ancho y alto positivos.
-export function zonaCabeEnMapa(rectangulo: RectanguloMapa): boolean {
-  if (rectangulo.ancho <= 0 || rectangulo.alto <= 0) {
-    return false;
-  }
-  if (rectangulo.x < 0 || rectangulo.y < 0) {
-    return false;
-  }
-  if (bordeDerecho(rectangulo) > anchoMapa) {
-    return false;
-  }
-  return bordeInferior(rectangulo) <= altoMapa;
-}
-
-export function todasCabenEnMapa(): boolean {
-  for (const id of idsZona) {
-    if (!zonaCabeEnMapa(zonasMapa[id])) {
-      return false;
+// La regla par-impar excluye las esquinas vacías del rectángulo que contiene cada edificio.
+function contienePunto(contorno: readonly PuntoPlano[], x: number, y: number): boolean {
+  let dentro = false;
+  for (const [indice, [inicioX, inicioY]] of contorno.entries()) {
+    const siguiente = contorno[(indice + 1) % contorno.length];
+    if (siguiente === undefined) continue;
+    const [finX, finY] = siguiente;
+    if ((inicioY > y) !== (finY > y) && x < inicioX + (y - inicioY) * (finX - inicioX) / (finY - inicioY)) {
+      dentro = !dentro;
     }
   }
-  return true;
+  return dentro;
+}
+
+// Devuelve el destino visible bajo el cursor, incluso si la sala está en construcción.
+export function buscarZonaEnPunto(x: number, y: number): ZonaMapa | undefined {
+  const hito = zonasMapa.find(({ contorno }) => {
+    const punto = contorno[0];
+    return contorno.length === 1 && punto !== undefined &&
+      Math.hypot(punto[0] - x, punto[1] - y) <= radioHito;
+  });
+  return hito ?? zonasMapa.find(({ contorno }) => contienePunto(contorno, x, y));
 }

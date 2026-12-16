@@ -1,8 +1,7 @@
 
 import { esSalaJugable } from "../../shared/src/catalogoSalas.js";
 import type { IdSala } from "../../shared/src/catalogoSalas.js";
-import { listarZonas } from "./zonasMapa.js";
-import type { ZonaMapa } from "./zonasMapa.js";
+import { buscarZonaEnPunto } from "./zonasMapa.js";
 
 /** Representa la posición del cursor o jugador dentro del mapa del campus. */
 export interface PuntoMapa {
@@ -15,37 +14,14 @@ export type ResultadoSeleccionSala =
   | { readonly tipo: "entrar"; readonly salaId: IdSala }
   | { readonly tipo: "construccion" };
 
-/** Comprueba si una posición está dentro de los límites de una zona del campus. */
-function contienePunto(punto: PuntoMapa, zona: ZonaMapa): boolean {
-  return (
-    punto.x >= zona.x &&
-    punto.x < zona.x + zona.ancho &&
-    punto.y >= zona.y &&
-    punto.y < zona.y + zona.alto
-  );
+/** Aplica el mismo permiso a un destino del directorio o del plano. */
+export function elegirDestino(salaId: IdSala | undefined): ResultadoSeleccionSala {
+  return salaId !== undefined && esSalaJugable(salaId)
+    ? { tipo: "entrar", salaId }
+    : { tipo: "construccion" };
 }
 
-/** Resuelve el acceso a una zona según su ubicación y disponibilidad en el campus. */
-export function elegirSala(
-  punto: PuntoMapa
-): ResultadoSeleccionSala {
-  if (!Number.isFinite(punto.x) || !Number.isFinite(punto.y)) {
-    return { tipo: "construccion" };
-  }
-
-  const zonaEncontrada = listarZonas().find((zona) =>
-    contienePunto(punto, zona)
-  );
-
-  if (
-    zonaEncontrada === undefined ||
-    !esSalaJugable(zonaEncontrada.id)
-  ) {
-    return { tipo: "construccion" };
-  }
-
-  return {
-    tipo: "entrar",
-    salaId: zonaEncontrada.id,
-  };
+/** Resuelve qué destino corresponde al punto seleccionado en el plano. */
+export function elegirSala(punto: PuntoMapa): ResultadoSeleccionSala {
+  return elegirDestino(buscarZonaEnPunto(punto.x, punto.y)?.id);
 }

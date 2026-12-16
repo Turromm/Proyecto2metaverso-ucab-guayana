@@ -1,11 +1,11 @@
-import { buscarSalaPorId } from "../../shared/src/catalogoSalas.js";
+import { buscarSalaPorId, catalogoSalas } from "../../shared/src/catalogoSalas.js";
 import type { IdSala } from "../../shared/src/catalogoSalas.js";
 import {
   crearResultadoEleccionSala,
   dibujarAvisoConstruccion,
 } from "./avisoConstruccion.js";
 import { dibujarMapa } from "./dibujarMapa.js";
-import { elegirSala } from "./elegirSala.js";
+import { elegirDestino } from "./elegirSala.js";
 import type { PuntoMapa } from "./elegirSala.js";
 import {
   iniciarInterfazAcceso,
@@ -23,7 +23,7 @@ import {
   type AspectoConectado,
   type EstadoSalaLocal,
 } from "./salaCliente.js";
-import { listarZonas } from "./zonasMapa.js";
+import { buscarZonaEnPunto } from "./zonasMapa.js";
 import { iniciarInventario } from "./inventario.js";
 import { aparienciaInicial } from "../../shared/src/apariencia.js";
 import { iniciarMinijuegoComunicacion } from "./minijuegoComunicacion.js";
@@ -80,21 +80,6 @@ export function convertirPuntoVisibleAMapa(
 }
 
 /**
- * Localiza la zona del campus asociada a un punto para preparar el aviso visual.
- */
-function buscarZonaEnPunto(
-  punto: PuntoMapa,
-) {
-  return listarZonas().find(
-    (zona) =>
-      punto.x >= zona.x &&
-      punto.x < zona.x + zona.ancho &&
-      punto.y >= zona.y &&
-      punto.y < zona.y + zona.alto,
-  );
-}
-
-/**
  * Redibuja el mapa para retirar cualquier aviso mostrado por una selección anterior.
  */
 function restaurarMapa(
@@ -112,31 +97,16 @@ function restaurarMapa(
 }
 
 /**
- * Procesa un clic del usuario y conecta selección, aviso y destino de sala.
+ * Activa el mismo destino desde una huella del mapa o desde el directorio.
  */
-function procesarClicMapa(
-  evento: MouseEvent,
+function seleccionarDestinoMapa(
+  salaId: IdSala | undefined,
   canvas: HTMLCanvasElement,
   contexto: CanvasRenderingContext2D,
   estado: HTMLElement,
-  alSeleccionarSala?: (
-    salaId: IdSala,
-  ) => boolean,
+  alSeleccionarSala?: (salaId: IdSala) => boolean,
 ): void {
-  const rectangulo =
-    canvas.getBoundingClientRect();
-
-  const punto =
-    convertirPuntoVisibleAMapa(
-      evento.clientX,
-      evento.clientY,
-      rectangulo,
-      canvas.width,
-      canvas.height,
-    );
-
-  const resultado =
-    elegirSala(punto);
+  const resultado = elegirDestino(salaId);
 
   restaurarMapa(
     contexto,
@@ -170,10 +140,7 @@ function procesarClicMapa(
     return;
   }
 
-  const zona =
-    buscarZonaEnPunto(punto);
-
-  if (zona === undefined) {
+  if (salaId === undefined) {
     estado.textContent =
       "Punto fuera de las zonas del campus.";
 
@@ -181,7 +148,7 @@ function procesarClicMapa(
   }
 
   const sala =
-    buscarSalaPorId(zona.id);
+    buscarSalaPorId(salaId);
 
   if (sala === undefined) {
     estado.textContent =
@@ -237,18 +204,27 @@ export function iniciarMapa(
 
   dibujarMapa(contexto);
 
-  canvas.addEventListener(
-    "click",
-    (evento) => {
-      procesarClicMapa(
-        evento,
-        canvas,
-        contexto,
-        estado,
-        alSeleccionarSala,
-      );
-    },
-  );
+  canvas.addEventListener("click", (evento) => {
+    const punto = convertirPuntoVisibleAMapa(
+      evento.clientX, evento.clientY, canvas.getBoundingClientRect(), canvas.width, canvas.height,
+    );
+    const zona = buscarZonaEnPunto(punto.x, punto.y);
+    seleccionarDestinoMapa(zona?.id, canvas, contexto, estado, alSeleccionarSala);
+  });
+
+  for (const sala of catalogoSalas) {
+    const selector = sala.estado === "Jugable" ? "#salasAbiertas" : "#otrasZonas";
+    const lista = document.querySelector(selector);
+    if (lista === null) continue;
+
+    const boton = document.createElement("button");
+    boton.type = "button";
+    boton.textContent = sala.nombre;
+    boton.addEventListener("click", () => {
+      seleccionarDestinoMapa(sala.id, canvas, contexto, estado, alSeleccionarSala);
+    });
+    lista.append(boton);
+  }
 }
 
 /**

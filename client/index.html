@@ -58,6 +58,10 @@
     #emotesSala { display: flex; flex-wrap: wrap; gap: .5rem; margin: .75rem 0; }
     #emotesSala button, #volverMapa, #actualizarInventario, #cerrarSesion { color: #175b72; background: #d8edf0; box-shadow: none; }
     #minijuegoComunicacion, #minijuegoCasaEstudiante { margin: 1rem 0; padding: 1rem; border-radius: 14px; background: #f1f7ee; }
+    #mapaCampus { max-width: min(100%, max(370px, 66vh)); margin-inline: auto; }
+    .destinosCampus { display: flex; flex-wrap: wrap; gap: .6rem; margin: .65rem 0 1rem; }
+    .destinosCampus button { text-align: left; }
+    #otrasZonas button { background: #e6f5f3; color: #175b72; box-shadow: none; }
     @media (max-width: 760px) { .mundo { grid-template-columns: 1fr; } .lateral { grid-row: 2; } .formulariosAcceso { grid-template-columns: 1fr; } main { padding-inline: .75rem; } .cabecera { padding-inline: .9rem; } }
   </style>
 </head>
@@ -138,9 +142,18 @@
       <div class="escenario">
       <section id="vistaMapa">
         <h2>Explora el campus</h2>
-        <p>Elige un lugar del mapa para comenzar tu recorrido.</p>
-        <canvas id="mapaCampus" width="960" height="640"></canvas>
+        <p>Toca un lugar del plano o elige un destino del directorio.</p>
+        <canvas id="mapaCampus" width="960" height="1140" aria-label="Plano del campus UCAB Guayana" aria-describedby="fuenteMapa"></canvas>
+        <p id="fuenteMapa">Geometría del campus basada en datos de <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© colaboradores de OpenStreetMap</a>.</p>
         <p id="estadoSeleccion" aria-live="polite">Selecciona una zona del campus.</p>
+        <nav aria-label="Directorio del campus">
+          <h3>Salas abiertas</h3>
+          <div id="salasAbiertas" class="destinosCampus"></div>
+          <details>
+            <summary>Zonas en construcción</summary>
+            <div id="otrasZonas" class="destinosCampus"></div>
+          </details>
+        </nav>
       </section>
 
       <section id="vistaSala" hidden>
