@@ -6,14 +6,16 @@ import {
   dibujarComunicacionSocial,
 } from "./dibujarEscenas.js";
 
-// Lienzo de prueba que recuerda rectángulos y textos pintados.
+// Lienzo de prueba que recuerda rectángulos y textos pintados con su posición.
 function lienzoFalso(): {
   contexto: CanvasRenderingContext2D;
   rectangulos: number[][];
   textos: string[];
+  ubicacionesTexto: Record<string, readonly [number, number]>;
 } {
   const rectangulos: number[][] = [];
   const textos: string[] = [];
+  const ubicacionesTexto: Record<string, readonly [number, number]> = {};
   const contexto = {
     fillStyle: "",
     strokeStyle: "",
@@ -54,14 +56,18 @@ function lienzoFalso(): {
     clip() {
       return undefined;
     },
-    fillText(texto: string) {
+    setLineDash() {
+      return undefined;
+    },
+    fillText(texto: string, x: number, y: number) {
       textos.push(texto);
+      ubicacionesTexto[texto] = [x, y];
     },
   } as unknown as CanvasRenderingContext2D;
-  return { contexto, rectangulos, textos };
+  return { contexto, rectangulos, textos, ubicacionesTexto };
 }
 
-test("dibuja las escenas de comunicacion social y de la casa del estudiante", () => {
+test("dibuja las escenas de comunicacion social y de la casa del estudiante fieles al croquis", () => {
   const comunicacion = lienzoFalso();
   dibujarComunicacionSocial(comunicacion.contexto);
   deepEqual(comunicacion.rectangulos[0], [0, 0, anchoSala, altoSala]);
@@ -78,13 +84,24 @@ test("dibuja las escenas de comunicacion social y de la casa del estudiante", ()
   ok(cafetin.textos.includes("2"));
   ok(cafetin.textos.includes("3"));
   ok(cafetin.textos.includes("4"));
+  ok(cafetin.textos.includes("CDE"));
   ok(cafetin.textos.includes("Cantina"));
-  ok(cafetin.textos.includes("CD"));
   ok(cafetin.textos.includes("Banesco"));
   ok(cafetin.textos.includes("Escaleras"));
   ok(cafetin.textos.includes("Plataforma"));
   ok(cafetin.textos.includes("Rampa"));
   ok(cafetin.textos.includes("Baños"));
+  ok(cafetin.textos.includes("B"));
   ok(cafetin.textos.includes("NO"));
   ok(cafetin.textos.includes("Planta baja"));
+  ok(cafetin.textos.includes("Nivel de suelo"));
+
+  // Verifica coherencia espacial de los rótulos respecto a la foto.
+  const u = cafetin.ubicacionesTexto;
+  ok(u["NO"]![0] < u["Planta baja"]![0]);
+  ok(u["Banesco"]![0] < u["CDE"]![0]);
+  ok(u["CDE"]![0] < u["1"]![0]);
+  ok(u["1"]![1] < u["2"]![1]);
+  ok(u["B"]![1] > u["CDE"]![1]);
+  ok(u["3"]![0] < u["4"]![0]);
 });

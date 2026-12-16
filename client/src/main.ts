@@ -28,6 +28,10 @@ import { acreditarRecorridoCafetin } from "./recorridoCafetin.js";
 import { acreditarRecompensaPartida, crearPartidaId } from "./recompensaCliente.js";
 import { origenServidor } from "./acceso.js";
 import { rondaComunicacionSocial } from "../../shared/src/comunicacionSocial.js";
+import {
+  ajustarDestinoCasaEstudiante,
+  seccionCasaEstudianteEnPunto,
+} from "../../shared/src/dimensionesSalas.js";
 import type { Punto } from "../../shared/src/movimiento.js";
 import {
   esGestoEmote,
@@ -612,7 +616,9 @@ const contextoSalaActivo: CanvasRenderingContext2D =
       animacionActual = null;
 
       estadoSala.textContent =
-        "Destino alcanzado.";
+        estadoSalaActual.salaId === "casaEstudiante"
+          ? `Destino alcanzado · ${seccionCasaEstudianteEnPunto(estadoSalaActual.posicion)}.`
+          : "Destino alcanzado.";
 
       return;
     }
@@ -664,7 +670,7 @@ const contextoSalaActivo: CanvasRenderingContext2D =
     const estadoInicial = crearEstadoSalaLocal(salaId);
     const columnaSpawn = sesion.usuarioId % 4;
     const filaSpawn = Math.floor(sesion.usuarioId / 4) % 4;
-    const posicionInicial: Punto = {
+    const puntoBase: Punto = {
       x: Math.max(
         14,
         Math.min(
@@ -680,6 +686,10 @@ const contextoSalaActivo: CanvasRenderingContext2D =
         ),
       ),
     };
+    const posicionInicial: Punto =
+      salaId === "casaEstudiante"
+        ? ajustarDestinoCasaEstudiante(puntoBase)
+        : puntoBase;
 
     estadoSalaActual = {
       ...estadoInicial,
@@ -840,7 +850,9 @@ const contextoSalaActivo: CanvasRenderingContext2D =
       minijuegoAntes === null &&
       minijuegoAbierto !== null
         ? minijuegoAbierto.aviso
-        : "Moviendo avatar...";
+        : estadoSalaActual.salaId === "casaEstudiante"
+          ? `Moviendo hacia ${seccionCasaEstudianteEnPunto(estadoSalaActual.destino)}...`
+          : "Moviendo avatar...";
 
     if (
       animacionActual === null

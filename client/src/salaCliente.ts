@@ -6,6 +6,7 @@ import {
 import type { IdSala } from "../../shared/src/catalogoSalas.js";
 import type { GestoEmote } from "../../shared/src/contratoServidor.js";
 import {
+  ajustarDestinoCasaEstudiante,
   altoSala,
   anchoSala,
   escenaCasaEstudiante,
@@ -152,12 +153,12 @@ const npcsComunicacionSocial: readonly NpcSala[] = [
 ];
 
 /**
-- Guía de la Casa del Estudiante, dentro de la cantina y fuera del punto de aparición.
+- Guía de la Casa del Estudiante, frente al mostrador de la cantina CDE y junto a la entrada 1.
  */
 const npcCasaEstudiante: NpcSala = {
   id: guiaCasaEstudiante.id,
   nombre: guiaCasaEstudiante.nombre,
-  posicion: { x: 210, y: 400 },
+  posicion: { x: 582, y: 188 },
   dialogos: guiaCasaEstudiante.dialogos,
   indiceDialogo: 0,
   dialogoVisible: false,
@@ -166,16 +167,16 @@ const npcCasaEstudiante: NpcSala = {
 };
 
 /**
- * Habitante del cafetín: orienta sobre el consumo responsable sin abrir el reto.
+ * Habitante de planta baja: orienta sobre escaleras, plataforma, rampa y cantina CDE sin abrir el reto.
  */
 const npcPlantaCasa: NpcSala = {
   id: "npc-sofia",
   nombre: "Sofía",
-  posicion: { x: 420, y: 120 },
+  posicion: { x: 626, y: 318 },
   dialogos: [
-    "Soy Sofía. Sirve solo la comida que vas a consumir.",
-    "Separa los residuos y reutiliza tu botella cuando puedas.",
-    "Mateo, junto a la cantina, te guía en el reto de la bandeja.",
+    "Soy Sofía. Por puertas 3 y 4 subes 3 escalones rojos, plataforma azul y otros 3.",
+    "También llegas por la rampa interlineada; desde allí todo está a nivel de suelo.",
+    "Junto a Banesco y la puerta 1 está la cantina CDE; allí te espera Mateo.",
   ],
   indiceDialogo: 0,
   dialogoVisible: false,
@@ -312,12 +313,14 @@ export function establecerDestinoSala(
           npc.id === pulsado.id ? dialogoTrasClic(pulsado, apertura !== null) : npc,
         );
 
+  const destinoAjustado =
+    estado.salaId === "casaEstudiante"
+      ? ajustarDestinoCasaEstudiante(destino)
+      : { x: destino.x, y: destino.y };
+
   return {
     ...estado,
-    destino: {
-      x: destino.x,
-      y: destino.y,
-    },
+    destino: destinoAjustado,
     minijuegoAbierto: apertura ?? estado.minijuegoAbierto,
     npcs,
   };

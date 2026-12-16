@@ -1,13 +1,13 @@
 import {
   escenaCasaEstudiante,
   escenaComunicacionSocial,
+  plantaCasaEstudiante,
   type EscenaSala,
+  type VerticeSala,
   type ZonaEscena,
 } from "../../shared/src/dimensionesSalas.js";
 
-type Vertice = readonly [number, number];
-
-// Colores de Comunicación Social. La Casa del Estudiante se traza con el croquis, no con estas cajas.
+// Colores de Comunicación Social. La Casa del Estudiante se traza con la geometría real del croquis.
 const colorZona: Record<"redaccion" | "cabina" | "estudio", string> = {
   redaccion: "#d9e7f2",
   cabina: "#f3e6c8",
@@ -16,7 +16,7 @@ const colorZona: Record<"redaccion" | "cabina" | "estudio", string> = {
 
 function trazar(
   contexto: CanvasRenderingContext2D,
-  vertices: readonly Vertice[],
+  vertices: readonly VerticeSala[],
 ): void {
   const primero = vertices[0];
   if (primero === undefined) return;
@@ -32,21 +32,23 @@ function trazar(
 
 function pintarFigura(
   contexto: CanvasRenderingContext2D,
-  vertices: readonly Vertice[],
+  vertices: readonly VerticeSala[],
   relleno: string,
+  borde = "#1b3346",
+  grosor = 2.5,
 ): void {
   trazar(contexto, vertices);
   contexto.fillStyle = relleno;
   contexto.fill();
-  contexto.strokeStyle = "#1b3346";
-  contexto.lineWidth = 3;
+  contexto.strokeStyle = borde;
+  contexto.lineWidth = grosor;
   contexto.stroke();
 }
 
 function segmento(
   contexto: CanvasRenderingContext2D,
-  desde: Vertice,
-  hasta: Vertice,
+  desde: VerticeSala,
+  hasta: VerticeSala,
 ): void {
   contexto.beginPath();
   contexto.moveTo(desde[0], desde[1]);
@@ -54,10 +56,56 @@ function segmento(
   contexto.stroke();
 }
 
+function entre(desde: VerticeSala, hasta: VerticeSala, avance: number): VerticeSala {
+  return [
+    desde[0] + (hasta[0] - desde[0]) * avance,
+    desde[1] + (hasta[1] - desde[1]) * avance,
+  ];
+}
+
+function centroPoligono(vertices: readonly VerticeSala[]): VerticeSala {
+  let sumaX = 0;
+  let sumaY = 0;
+  for (const [x, y] of vertices) {
+    sumaX += x;
+    sumaY += y;
+  }
+  const total = Math.max(1, vertices.length);
+  return [sumaX / total, sumaY / total];
+}
+
+// Traza una polilínea interlineada (guiones) compatible con cualquier lienzo 2D.
+function polilineaInterlineada(
+  contexto: CanvasRenderingContext2D,
+  puntos: readonly VerticeSala[],
+  largoGuion = 9,
+  espacio = 7,
+): void {
+  for (let indice = 0; indice < puntos.length - 1; indice += 1) {
+    const desde = puntos[indice];
+    const hasta = puntos[indice + 1];
+    if (desde === undefined || hasta === undefined) continue;
+    const longitud = Math.hypot(hasta[0] - desde[0], hasta[1] - desde[1]);
+    if (longitud === 0) continue;
+    let posicion = 0;
+    while (posicion < longitud) {
+      const fin = Math.min(longitud, posicion + largoGuion);
+      segmento(
+        contexto,
+        entre(desde, hasta, posicion / longitud),
+        entre(desde, hasta, fin / longitud),
+      );
+      posicion += largoGuion + espacio;
+    }
+  }
+}
+
+// Recorta segmentos verticales dentro de un polígono convexo para el rayado morado de NO y la retícula de piso.
 function corteVertical(
-  poligono: readonly Vertice[],
+  poligono: readonly VerticeSala[],
   x: number,
-): readonly [Vertice, Vertice] | null {
+  margen = 5,
+): readonly [VerticeSala, VerticeSala] | null {
   const cortes: number[] = [];
   for (let indice = 0; indice < poligono.length; indice += 1) {
     const desde = poligono[indice];
@@ -72,161 +120,233 @@ function corteVertical(
   cortes.sort((primero, segundo) => primero - segundo);
   const arriba = cortes[0];
   const abajo = cortes[cortes.length - 1];
-  if (arriba === undefined || abajo === undefined || abajo - arriba < 8) return null;
-  return [[x, arriba + 4], [x, abajo - 4]];
-}
-
-function entre(desde: Vertice, hasta: Vertice, avance: number): Vertice {
+  if (arriba === undefined || abajo === undefined || abajo - arriba < margen * 2 + 4) return null;
   return [
-    desde[0] + (hasta[0] - desde[0]) * avance,
-    desde[1] + (hasta[1] - desde[1]) * avance,
+    [x, arriba + margen],
+    [x, abajo - margen],
   ];
 }
 
-// Planta del croquis: contorno irregular, no la cuadrícula de barra, mesas y fila.
+// Escribe una etiqueta legible con pastilla clara opcional para no perderse sobre escalones.
+function etiquetaConFondo(
+  contexto: CanvasRenderingContext2D,
+  texto: string,
+  x: number,
+  y: number,
+  anchoFondo: number,
+  colorTexto = "#172c3d",
+): void {
+  contexto.fillStyle = "#ffffffd8";
+  contexto.fillRect(x - anchoFondo / 2, y - 9, anchoFondo, 18);
+  contexto.fillStyle = colorTexto;
+  contexto.fillText(texto, x, y);
+}
+
+// Pequeña leyenda lateral fuera del edificio para leer niveles y accesos de un vistazo.
+function dibujarLeyendaCasaEstudiante(contexto: CanvasRenderingContext2D): void {
+  const x = 766;
+  const y = 56;
+  const ancho = 178;
+  const alto = 166;
+  contexto.fillStyle = "#f8fbfd";
+  contexto.fillRect(x, y, ancho, alto);
+  contexto.strokeStyle = "#b8cad8";
+  contexto.lineWidth = 1.5;
+  contexto.strokeRect(x, y, ancho, alto);
+
+  contexto.textAlign = "left";
+  contexto.textBaseline = "middle";
+  contexto.font = "bold 12px sans-serif";
+  contexto.fillStyle = "#172c3d";
+  contexto.fillText("Niveles del plano", x + 12, y + 18);
+
+  contexto.font = "11px sans-serif";
+  const filas: readonly [color: string, borde: string, rotulo: string][] = [
+    ["#eff5ee", "#5f7a69", "Nivel de suelo"],
+    ["#cde2fc", "#1e56a0", "Plataforma (+3 esc.)"],
+    ["#fbd3d3", "#b83b3b", "Acceso (+3 esc.)"],
+    ["#e4efe2", "#3b5949", "Rampa interlineada"],
+    ["#ead4f2", "#7b388c", "NO (restringido)"],
+  ];
+  filas.forEach(([relleno, borde, rotulo], indice) => {
+    const filaY = y + 42 + indice * 26;
+    contexto.fillStyle = relleno;
+    contexto.fillRect(x + 12, filaY - 7, 16, 14);
+    contexto.strokeStyle = borde;
+    contexto.lineWidth = 1.5;
+    contexto.strokeRect(x + 12, filaY - 7, 16, 14);
+    contexto.fillStyle = "#243b4d";
+    contexto.fillText(rotulo, x + 35, filaY);
+  });
+}
+
+// Recrea la Casa del Estudiante fiel al croquis: NO morado, Banesco, CDE, puertas 1-4,
+// escaleras rojas y azules con plataforma, rampa curva interlineada y baños B.
 function dibujarPlantaCasaEstudiante(
   contexto: CanvasRenderingContext2D,
   escena: EscenaSala,
 ): void {
-  const contorno: readonly Vertice[] = [
-    [70, 328],
-    [248, 70],
-    [610, 54],
-    [742, 92],
-    [888, 176],
-    [916, 300],
-    [878, 328],
-    [904, 372],
-    [840, 514],
-    [492, 522],
-    [430, 404],
-    [118, 444],
-  ];
-  const zonaNo: readonly Vertice[] = [
-    [70, 328],
-    [248, 70],
-    [220, 230],
-    [176, 330],
-  ];
-  const plataforma: readonly Vertice[] = [
-    [188, 336],
-    [228, 228],
-    [552, 210],
-    [520, 322],
-  ];
-  const escaleras: readonly Vertice[] = [
-    [150, 400],
-    [188, 336],
-    [520, 322],
-    [486, 390],
-  ];
-  const banos: readonly Vertice[] = [
-    [596, 82],
-    [768, 124],
-    [736, 198],
-    [572, 164],
-  ];
-  const frenteOrigen: Vertice = [122, 442];
-  const frenteDestino: Vertice = [426, 406];
-  const haciaDentro: Vertice = [-6, -22];
-  const frentes: readonly {
-    desde: number;
-    hasta: number;
-    relleno: string;
-    nombre: string;
-    extra?: string;
-  }[] = [
-    { desde: 0.02, hasta: 0.1, relleno: "#f6f0e4", nombre: "1" },
-    { desde: 0.1, hasta: 0.3, relleno: "#f0d7b8", nombre: "Cantina", extra: "CD" },
-    { desde: 0.3, hasta: 0.56, relleno: "#d7ebdd", nombre: "Banesco" },
-    { desde: 0.56, hasta: 0.7, relleno: "#f6f0e4", nombre: "2" },
-    { desde: 0.7, hasta: 0.84, relleno: "#f6f0e4", nombre: "3" },
-    { desde: 0.84, hasta: 0.98, relleno: "#f6f0e4", nombre: "4" },
-  ];
+  const p = plantaCasaEstudiante;
 
   contexto.save();
   try {
     contexto.fillStyle = "#e6edf2";
     contexto.fillRect(0, 0, escena.ancho, escena.alto);
     contexto.fillStyle = "#172c3d";
-    contexto.font = "16px sans-serif";
+    contexto.font = "bold 16px sans-serif";
     contexto.textAlign = "center";
     contexto.textBaseline = "middle";
-    contexto.fillText(escena.nombre, escena.ancho / 2, 24);
+    contexto.fillText(escena.nombre, escena.ancho / 2, 22);
 
-    pintarFigura(contexto, contorno, "#e7f0e4");
-    pintarFigura(contexto, zonaNo, "#e4c4ee");
-    pintarFigura(contexto, plataforma, "#c5ddf8");
-    pintarFigura(contexto, escaleras, "#f6d0d0");
-    pintarFigura(contexto, banos, "#d3e6f6");
+    // Base general del edificio a nivel de suelo.
+    pintarFigura(contexto, p.contorno, "#eff5ee", "#1b3346", 3);
 
+    // Retícula suave en el salón principal para reforzar la lectura del piso a nivel de suelo.
+    contexto.strokeStyle = "#dce7dc";
+    contexto.lineWidth = 1;
+    for (let x = 340; x <= 710; x += 36) {
+      const corte = corteVertical(p.poligonoTransitable, x, 8);
+      if (corte !== null) segmento(contexto, corte[0], corte[1]);
+    }
+
+    // Franja izquierda morada "NO" con su rayado característico del croquis.
+    pintarFigura(contexto, p.areaNo, "#ead4f2", "#7b388c", 2.5);
     contexto.strokeStyle = "#9a4aa8";
-    contexto.lineWidth = 3;
-    for (let linea = 0; linea < 5; linea += 1) {
-      const corte = corteVertical(zonaNo, 96 + linea * 22);
-      if (corte === null) continue;
-      segmento(contexto, corte[0], corte[1]);
+    contexto.lineWidth = 2.2;
+    for (let x = 132; x <= 388; x += 28) {
+      const corte = corteVertical(p.areaNo, x, 6);
+      if (corte !== null) segmento(contexto, corte[0], corte[1]);
     }
 
-    contexto.strokeStyle = "#2f62b0";
+    // Bloque superior junto a la puerta 1: anexo, Banesco y Cantina (CDE) con mostrador.
+    pintarFigura(contexto, p.anexoSuperior, "#e3ece4", "#1b3346", 2);
+    pintarFigura(contexto, p.banesco, "#d4eadb", "#1b3346", 2.5);
+    pintarFigura(contexto, p.cantina, "#f6dfc2", "#1b3346", 2.5);
+    contexto.strokeStyle = "#a86b32";
+    contexto.lineWidth = 5;
+    segmento(contexto, p.mostradorCantina[0], p.mostradorCantina[1]);
+
+    // Plataforma azul intermedia + 3 escalones azules que suben al nivel de suelo.
+    pintarFigura(contexto, p.plataforma, "#cde2fc", "#1e56a0", 2.5);
+    contexto.strokeStyle = "#245bb5";
+    contexto.lineWidth = 2.5;
+    for (const avance of [0.58, 0.75, 0.9]) {
+      segmento(
+        contexto,
+        entre([270, 325], [314, 267], avance),
+        entre([418, 395], [498, 343], avance),
+      );
+    }
+    contexto.strokeStyle = "#144291";
     contexto.lineWidth = 4;
-    for (let peldaño = 0; peldaño < 3; peldaño += 1) {
-      const avance = 0.22 + peldaño * 0.22;
+    segmento(contexto, p.bordeNivelSuelo[0], p.bordeNivelSuelo[1]);
+
+    // Primer tramo rojo: 3 escalones que suben desde las entradas 3 y 4 hacia la plataforma azul.
+    pintarFigura(contexto, p.escaleras, "#fbd3d3", "#b83b3b", 2.5);
+    contexto.strokeStyle = "#c23b3b";
+    contexto.lineWidth = 2.5;
+    for (const avance of [0.46, 0.68, 0.88]) {
       segmento(
         contexto,
-        entre([188, 336], [228, 228], avance),
-        entre([520, 322], [552, 210], avance),
-      );
-    }
-    contexto.strokeStyle = "#c44747";
-    for (let peldaño = 0; peldaño < 3; peldaño += 1) {
-      const avance = 0.22 + peldaño * 0.22;
-      segmento(
-        contexto,
-        entre([150, 400], [188, 336], avance),
-        entre([486, 390], [520, 322], avance),
+        entre([240, 365], [270, 325], avance),
+        entre([382, 436], [418, 395], avance),
       );
     }
 
+    // Rampa curva delimitada por líneas interlineadas desde el acceso inferior al nivel de suelo.
+    trazar(contexto, p.rampaContorno);
+    contexto.fillStyle = "#e4efe2";
+    contexto.fill();
+    contexto.strokeStyle = "#3b5949";
+    contexto.lineWidth = 2.5;
+    polilineaInterlineada(contexto, p.rampaIzquierda, 9, 7);
+    polilineaInterlineada(contexto, p.rampaDerecha, 9, 7);
+
+    // Marcas suaves de pendiente ascendente a lo largo de la rampa.
+    contexto.strokeStyle = "#6b8a78";
+    contexto.lineWidth = 1.8;
+    for (let paso = 1; paso <= 4; paso += 1) {
+      const izq = p.rampaIzquierda[paso];
+      const der = p.rampaDerecha[paso];
+      if (izq === undefined || der === undefined) continue;
+      const medio = entre(izq, der, 0.5);
+      const previoIzq = p.rampaIzquierda[paso - 1];
+      const previoDer = p.rampaDerecha[paso - 1];
+      if (previoIzq === undefined || previoDer === undefined) continue;
+      const base = entre(previoIzq, previoDer, 0.5);
+      const punta = entre(base, medio, 0.75);
+      segmento(contexto, entre(izq, punta, 0.55), punta);
+      segmento(contexto, entre(der, punta, 0.55), punta);
+    }
+
+    // Baños (B) en la esquina inferior derecha con su vano de entrada abierto al salón.
+    pintarFigura(contexto, p.banos, "#d5e8f7", "#1b3346", 2.5);
+    contexto.strokeStyle = "#d5e8f7";
+    contexto.lineWidth = 4;
+    segmento(contexto, p.puertaBanos[0], p.puertaBanos[1]);
+    contexto.strokeStyle = "#1b3346";
+    contexto.lineWidth = 2.5;
+    segmento(contexto, p.jambasBanos[0][0], p.jambasBanos[0][1]);
+    segmento(contexto, p.jambasBanos[1][0], p.jambasBanos[1][1]);
+
+    // Las cuatro entradas numeradas en sus fachadas correspondientes.
+    const entradas: readonly [poligono: readonly VerticeSala[], numero: string][] = [
+      [p.entrada1, "1"],
+      [p.entrada2, "2"],
+      [p.entrada3, "3"],
+      [p.entrada4, "4"],
+    ];
+    contexto.font = "bold 13px sans-serif";
+    contexto.textAlign = "center";
+    contexto.textBaseline = "middle";
+    for (const [poligono, numero] of entradas) {
+      pintarFigura(contexto, poligono, "#fcf6e8", "#1b3346", 2.2);
+      const centro = centroPoligono(poligono);
+      contexto.fillStyle = "#172c3d";
+      contexto.fillText(numero, centro[0], centro[1]);
+    }
+
+    // Refuerzo del contorno exterior para acabado limpio en todas las uniones.
+    trazar(contexto, p.contorno);
     contexto.strokeStyle = "#1b3346";
     contexto.lineWidth = 3;
-    segmento(contexto, [536, 216], [452, 408]);
+    contexto.stroke();
 
-    contexto.strokeStyle = "#8a7358";
-    contexto.lineWidth = 3;
-    for (let marca = 0; marca < 7; marca += 1) {
-      const centro = entre([520, 210], [470, 96], 0.12 + marca * 0.12);
-      segmento(contexto, [centro[0] - 16, centro[1]], [centro[0] + 16, centro[1]]);
-    }
-
-    contexto.font = "12px sans-serif";
+    // Rótulos de cada sección coherentes con la foto del usuario.
     contexto.textAlign = "center";
     contexto.textBaseline = "middle";
-    for (const frente of frentes) {
-      const a = entre(frenteOrigen, frenteDestino, frente.desde);
-      const b = entre(frenteOrigen, frenteDestino, frente.hasta);
-      const c: Vertice = [b[0] + haciaDentro[0], b[1] + haciaDentro[1]];
-      const d: Vertice = [a[0] + haciaDentro[0], a[1] + haciaDentro[1]];
-      pintarFigura(contexto, [a, b, c, d], frente.relleno);
-      const centro = entre(entre(a, b, 0.5), entre(d, c, 0.5), 0.45);
-      contexto.fillStyle = "#172c3d";
-      contexto.fillText(frente.nombre, centro[0], centro[1]);
-      if (frente.extra !== undefined) {
-        contexto.fillText(frente.extra, centro[0], centro[1] + 14);
-      }
-    }
 
+    contexto.font = "bold 20px sans-serif";
+    contexto.fillStyle = "#581c68";
+    contexto.fillText("NO", 252, 224);
+
+    contexto.font = "bold 12px sans-serif";
     contexto.fillStyle = "#172c3d";
-    contexto.font = "15px sans-serif";
-    contexto.fillText("NO", 150, 210);
-    contexto.fillText("Planta baja", 390, 148);
-    contexto.fillText("Rampa", 500, 148);
-    contexto.fillText("Baños", 670, 132);
-    contexto.fillText("B", 640, 168);
-    contexto.fillText("B", 712, 176);
-    contexto.fillText("Plataforma", 370, 278);
-    contexto.fillText("Escaleras", 340, 362);
-    contexto.fillText("Planta baja", 690, 390);
+    contexto.fillText("Banesco", 499, 122);
+    contexto.fillText("CDE", 608, 138);
+    contexto.font = "12px sans-serif";
+    contexto.fillText("Cantina", 608, 154);
+
+    contexto.font = "bold 12px sans-serif";
+    etiquetaConFondo(contexto, "Plataforma", 364, 342, 74, "#153e75");
+    etiquetaConFondo(contexto, "Escaleras", 336, 376, 68, "#8b2626");
+    etiquetaConFondo(contexto, "Rampa", 494, 382, 54, "#284b3a");
+
+    contexto.font = "bold 13px sans-serif";
+    contexto.fillStyle = "#172c3d";
+    contexto.fillText("Planta baja", 618, 250);
+    contexto.font = "11px sans-serif";
+    contexto.fillStyle = "#486358";
+    contexto.fillText("Nivel de suelo", 618, 266);
+
+    contexto.font = "bold 13px sans-serif";
+    contexto.fillStyle = "#172c3d";
+    contexto.fillText("Baños", 560, 444);
+    contexto.font = "bold 18px sans-serif";
+    contexto.fillStyle = "#1e4e79";
+    contexto.fillText("B", 560, 470);
+
+    dibujarLeyendaCasaEstudiante(contexto);
   } finally {
     contexto.restore();
   }
@@ -293,7 +413,7 @@ export function dibujarComunicacionSocial(
   dibujarEscena(contexto, escenaComunicacionSocial);
 }
 
-// Muestra la planta de la Casa del Estudiante: entradas, escaleras, rampa y baños.
+// Muestra la planta de la Casa del Estudiante fiel al croquis y sus secciones.
 export function dibujarCasaEstudiante(
   contexto: CanvasRenderingContext2D,
 ): void {

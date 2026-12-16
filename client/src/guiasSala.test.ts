@@ -1,5 +1,10 @@
-import { equal } from "node:assert/strict";
+import { equal, ok } from "node:assert/strict";
 import { test } from "node:test";
+import {
+  esPuntoTransitableCasaEstudiante,
+  plantaCasaEstudiante,
+  puntoEnPoligonoSala,
+} from "../../shared/src/dimensionesSalas.js";
 import { decisionesPorRonda, evaluarRonda, type Decision, type RondaDecisiones } from "../../shared/src/motorDecisiones.js";
 import {
   avanzarSalaLocal,
@@ -219,4 +224,21 @@ test("el cafetin muestra a Mateo y Sofia, reacciona a la cercania y mantiene el 
   const nuevaVisita = crearEstadoSalaLocal("casaEstudiante");
   equal(nuevaVisita.minijuegoAbierto, null);
   equal(nuevaVisita.npcs.every((npc) => npc.indiceDialogo === 0 && !npc.dialogoVisible), true);
+});
+
+test("casa del estudiante ubica a los NPC en zonas reales e impide caminar por el área morada NO", () => {
+  const inicial = crearEstadoSalaLocal("casaEstudiante");
+  for (const npc of inicial.npcs) {
+    ok(esPuntoTransitableCasaEstudiante(npc.posicion));
+    equal(puntoEnPoligonoSala(plantaCasaEstudiante.areaNo, npc.posicion), false);
+  }
+
+  // Un clic dentro del área morada NO se detiene en el límite interior sin invadirla en ningún paso.
+  let haciaNo = establecerDestinoSala(inicial, { x: 220, y: 220 });
+  for (let paso = 0; paso < 120 && !avatarEnDestino(haciaNo); paso += 1) {
+    haciaNo = avanzarSalaLocal(haciaNo);
+    equal(puntoEnPoligonoSala(plantaCasaEstudiante.areaNo, haciaNo.posicion), false);
+    ok(puntoEnPoligonoSala(plantaCasaEstudiante.contorno, haciaNo.posicion));
+  }
+  equal(avatarEnDestino(haciaNo), true);
 });
