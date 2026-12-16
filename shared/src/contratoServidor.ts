@@ -54,10 +54,17 @@ export type MensajeChat =
     readonly tipo: "chat";
   };
 
-// Gestos que un estudiante puede mostrar a quienes comparten su sala.
-export const gestosEmote = ["saludar", "bailar", "sentarse"] as const;
+// Gestos corporales y estados de ánimo que un estudiante puede mostrar en su sala.
+export const gestosEmote = [
+  "saludar",
+  "bailar",
+  "sentarse",
+  "alegre",
+  "celebrar",
+  "pensar",
+] as const;
 
-// Uno de los tres gestos publicados. Cualquier otro texto no entra al campus.
+// Uno de los gestos o ánimos publicados. Cualquier otro texto no entra al campus.
 export type GestoEmote = (typeof gestosEmote)[number];
 
 // Carga del aviso emote: solo el gesto, sin coordenadas ni texto de chat.

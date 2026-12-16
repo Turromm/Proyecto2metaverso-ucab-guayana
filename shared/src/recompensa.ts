@@ -1,3 +1,4 @@
+import type { ItemInventario } from "./contratoServidor.js";
 import {
   evaluarCasaEstudiante,
   rondaCasaEstudiante,
@@ -166,5 +167,21 @@ export function validarEvidenciaRecompensa(
       rondaId,
       aciertos: evaluacion.resultado.aciertos,
     },
+  };
+}
+
+// Entrega el objeto coleccionable asociado a completar el reto ODS de cada sala jugable.
+export function objetoRecompensaPorSala(salaId: SalaRecompensa): ItemInventario {
+  if (salaId === "comunicacionSocial") {
+    return {
+      id: "credencial-ods16",
+      nombre: "Credencial de Verificador ODS 16",
+      cantidad: 1,
+    };
+  }
+  return {
+    id: "termo-ods12",
+    nombre: "Termo Reutilizable ODS 12",
+    cantidad: 1,
   };
 }

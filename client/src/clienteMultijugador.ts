@@ -1,6 +1,7 @@
 import {
   aparienciaInicial,
   validarApariencia,
+  type AparienciaAvatar,
 } from "../../shared/src/apariencia.js";
 import type { IdSala } from "../../shared/src/catalogoSalas.js";
 import {
@@ -41,18 +42,20 @@ type AlRecibirEmote = (jugadorId: string, gesto: GestoEmote) => void;
 // La sala pinta el usuario y el aspecto de cada avatar que entra, se mueve o sale.
 type AlConocerAspectos = (aspectos: Readonly<Record<string, AspectoConectado>>) => void;
 
-// Reconoce el usuario y el aspecto anunciados al entrar a la sala.
+// Reconoce el usuario y el aspecto anunciados al entrar o actualizar apariencia en la sala.
 function leerAspecto(carga: unknown): AspectoConectado | null {
   if (carga === null || typeof carga !== "object") {
     return null;
   }
 
-  const nombre = (carga as Record<string, unknown>).nombre;
+  const registro = carga as Record<string, unknown>;
+  const nombre = registro["nombre"];
   if (typeof nombre !== "string" || nombre.trim().length === 0) {
     return null;
   }
 
-  const validada = validarApariencia(carga);
+  const candidata = registro["apariencia"] ?? registro;
+  const validada = validarApariencia(candidata);
   return {
     nombre: nombre.trim(),
     apariencia: validada.ok ? validada.apariencia : aparienciaInicial,
@@ -129,12 +132,13 @@ export function conectarSala(
   alRecibirChat: AlRecibirChat,
   alRecibirEmote: AlRecibirEmote = () => {},
   alConocerAspectos: AlConocerAspectos = () => {},
+  aparienciaLocalInicial: AparienciaAvatar = aparienciaInicial,
 ): ControlMultijugador {
   const socket = new WebSocket(obtenerUrlSocket());
   const jugadorLocalId = String(sesion.usuarioId);
   const aspectoLocal: AspectoConectado = {
     nombre: sesion.nombre,
-    apariencia: aparienciaInicial,
+    apariencia: aparienciaLocalInicial,
   };
 
   let posiciones: Readonly<Record<string, Punto>> = {};

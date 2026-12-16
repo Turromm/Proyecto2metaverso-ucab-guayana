@@ -4,7 +4,7 @@ import {
   coloresAvatar,
   ropasAvatar,
   validarApariencia,
-  type ColorAvatar,
+  type AparienciaAvatar,
 } from "../../shared/src/apariencia.js";
 import { crearMensaje, leerMensaje } from "../../shared/src/mensaje.js";
 import { origenServidor, sesionDisponible, type SesionCliente } from "./acceso.js";
@@ -39,7 +39,10 @@ function llenarOpciones(selector: HTMLSelectElement, valores: readonly string[])
 }
 
 // Vincula el panel a la sesión, permite guardar la apariencia y avisa si el servidor ya no reconoce la ficha.
-export function iniciarInventario(alSesionRechazada: () => void, alCambiarColor: (color: ColorAvatar | null) => void): (sesion: SesionCliente | null) => void {
+export function iniciarInventario(
+  alSesionRechazada: () => void,
+  alCambiarApariencia: (apariencia: AparienciaAvatar | null) => void = () => {},
+): (sesion: SesionCliente | null) => void {
   const panel = document.querySelector<HTMLElement>("#panelInventario")!;
   const datos = document.querySelector<HTMLElement>("#datosInventario")!;
   const estado = document.querySelector<HTMLElement>("#estadoInventario")!;
@@ -112,7 +115,7 @@ export function iniciarInventario(alSesionRechazada: () => void, alCambiarColor:
       apariencia.textContent = `Color: ${nombresColores[coloresAvatar.indexOf(perfil.avatar.color)]}; ropa: ${perfil.avatar.ropa}; accesorio: ${perfil.avatar.accesorio}.`;
       const colorSeleccionado = colores.querySelector<HTMLInputElement>(`input[value="${perfil.avatar.color}"]`);
       if (colorSeleccionado !== null) colorSeleccionado.checked = true;
-      alCambiarColor(perfil.avatar.color);
+      alCambiarApariencia(perfil.avatar);
       ropa.value = perfil.avatar.ropa;
       accesorio.value = perfil.avatar.accesorio;
       datos.hidden = false;
@@ -170,7 +173,7 @@ export function iniciarInventario(alSesionRechazada: () => void, alCambiarColor:
   return (sesion) => {
     sesionActual = sesion;
     generacion += 1;
-    if (sesion === null) alCambiarColor(null);
+    if (sesion === null) alCambiarApariencia(null);
     panel.hidden = sesion === null;
     datos.hidden = true;
     objetos.replaceChildren();

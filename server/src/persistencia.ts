@@ -9,10 +9,16 @@ import {
 } from "../../shared/src/apariencia.js";
 import {
   monedasPorPartidaCompletada,
+  objetoRecompensaPorSala,
   validarEvidenciaRecompensa,
   type ErrorRecompensa,
   type EvidenciaValidada,
 } from "../../shared/src/recompensa.js";
+import {
+  agregarObjetoInventario,
+  sumarMonedas,
+  sumarPuntajeSala,
+} from "../../shared/src/reglasPuras.js";
 
 export type { AparienciaAvatar, ResultadoApariencia };
 export type { ErrorRecompensa, EvidenciaValidada };
@@ -283,9 +289,10 @@ export function abrirPersistencia(
   const buscarPartidaRecompensaStmt = baseDatos.prepare(
     `SELECT partida_id, usuario_id, sala_id, ronda_id, aciertos, registrada_en
      FROM partidas_recompensa WHERE partida_id = ?`,
-  );const actualizarMonedasPerfilStmt = baseDatos.prepare(
+  );
+  const actualizarRecompensaPerfilStmt = baseDatos.prepare(
     `UPDATE perfiles
-     SET monedas = ?, actualizado_en = CURRENT_TIMESTAMP
+     SET inventario_json = ?, monedas = ?, puntajes_json = ?, actualizado_en = CURRENT_TIMESTAMP
      WHERE usuario_id = ?`,
   );
 
@@ -539,9 +546,20 @@ export function abrirPersistencia(
         validada.evidencia.aciertos,
       );
       const monedasGanadas = monedasPorPartidaCompletada;
-      const monedasTotales = perfilActual.monedas + monedasGanadas;
-      const actualizacion = actualizarMonedasPerfilStmt.run(
-        monedasTotales,
+      const perfilConMonedas = sumarMonedas(perfilActual, monedasGanadas);
+      const inventarioActualizado = agregarObjetoInventario(
+        perfilActual.inventario,
+        objetoRecompensaPorSala(validada.evidencia.salaId),
+      );
+      const puntajesActualizados = sumarPuntajeSala(
+        perfilActual.puntajes,
+        validada.evidencia.salaId,
+        validada.evidencia.aciertos,
+      );
+      const actualizacion = actualizarRecompensaPerfilStmt.run(
+        JSON.stringify(inventarioActualizado),
+        perfilConMonedas.monedas,
+        JSON.stringify(puntajesActualizados),
         usuarioId,
       );
       if (Number(actualizacion.changes) === 0) {
@@ -555,7 +573,7 @@ export function abrirPersistencia(
         ok: true,
         partida,
         monedasGanadas,
-        monedasTotales,
+        monedasTotales: perfilConMonedas.monedas,
       };
     });
   }

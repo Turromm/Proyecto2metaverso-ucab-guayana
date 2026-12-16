@@ -23,6 +23,7 @@ import { registrarUsuario } from "./registro.js";
 import { crearGestorSesiones } from "./sesion.js";
 import { crearGestorActividad, type RelojActividad } from "./actividad.js";
 import {
+  actualizarAparienciaJugador,
   entrarJugador,
   estadoVacio,
   salirJugador,
@@ -33,7 +34,15 @@ import {
 import { abrirSocketTexto, type SocketTexto } from "./marcoSocket.js";
 import { aceptarMensajeChat } from "./chat.js";
 import { aceptarMensajeEmote } from "./emote.js";
-import type { PalabrasProhibidas } from "../../shared/src/reglasPuras.js";
+import {
+  crearEnvoltorioAspectos,
+  extraerFichaCarga,
+  type EntradaBitacora,
+} from "./aspectos.js";
+import {
+  palabrasProhibidasBase,
+  type PalabrasProhibidas,
+} from "../../shared/src/reglasPuras.js";
 
 // Tope del JSON de alta, para no leer un cuerpo enorme en el proceso del campus.
 const limiteCuerpo = 4096;
@@ -50,6 +59,7 @@ export interface OpcionesServidor {
 export interface ServidorCampus {
   escuchar(puerto: number): Promise<number>;
   cerrar(): Promise<void>;
+  consultarBitacora(): readonly EntradaBitacora[];
 }
 
 // Separa la ruta del query para comparar /registro y /campus.
@@ -251,6 +261,14 @@ export function crearServidor(
     crearGestorSesiones(opciones.persistencia);
   const actividad =
     crearGestorActividad(opciones.persistencia, opciones.relojActividad);
+  const aspectos =
+    crearEnvoltorioAspectos({
+      sesiones,
+      actividad,
+      reloj: opciones.relojActividad,
+    });
+  const catalogoModeracion =
+    opciones.palabrasProhibidas ?? palabrasProhibidasBase;
 
   const conexiones =
     new Map<string, SocketTexto>();
@@ -276,7 +294,7 @@ export function crearServidor(
       const conexionId
       of resultado.conexionesACerrar
     ) {
-      actividad.registrarSalida(conexionId);
+      aspectos.registrarSalidaConexion(conexionId, estado[conexionId], "reemplazarConexion");
       const conexion =
         conexiones.get(conexionId);
 
@@ -318,7 +336,7 @@ export function crearServidor(
       return;
     }
 
-    actividad.registrarSalida(conexionId);
+    aspectos.registrarSalidaConexion(conexionId, estado[conexionId]);
     conexiones.delete(conexionId);
     fichasConexion.delete(conexionId);
     posiciones.delete(conexionId);
@@ -344,130 +362,88 @@ export function crearServidor(
     }
 
     if (mensaje.tipo === "chat") {
-      const ficha = fichasConexion.get(conexionId);
-      const sesion = ficha === undefined ? null : sesiones.consultar(ficha);
-      if (sesion === null) {
-        conexiones.get(conexionId)?.cerrar();
-        alCerrar(conexionId);
-        return;
-      }
-      const aceptado = aceptarMensajeChat(
-        mensaje,
-        { ficha, sesion, jugador: estado[conexionId] },
-        opciones.palabrasProhibidas ?? [],
+      aspectos.interceptarEventoSala(
+        "chat",
+        fichasConexion.get(conexionId),
+        estado[conexionId],
+        () => {
+          conexiones.get(conexionId)?.cerrar();
+          alCerrar(conexionId);
+        },
+        (contexto) => {
+          const aceptado = aceptarMensajeChat(mensaje, contexto, catalogoModeracion);
+          if (aceptado === null) return;
+          const aviso = mensajeATexto(aceptado);
+          for (const ocupante of ocupantesDeSala(estado, aceptado.salaId)) {
+            conexiones.get(ocupante.conexionId)?.enviarTexto(aviso);
+          }
+        },
       );
-      if (aceptado === null) return;
-      const aviso = mensajeATexto(aceptado);
-      for (const ocupante of ocupantesDeSala(estado, aceptado.salaId)) {
-        conexiones.get(ocupante.conexionId)?.enviarTexto(aviso);
-      }
       return;
     }
 
     if (mensaje.tipo === "emote") {
-      const ficha = fichasConexion.get(conexionId);
-      const sesion = ficha === undefined ? null : sesiones.consultar(ficha);
-      if (sesion === null) {
-        conexiones.get(conexionId)?.cerrar();
-        alCerrar(conexionId);
-        return;
-      }
-      const aceptado = aceptarMensajeEmote(mensaje, {
-        ficha,
-        sesion,
-        jugador: estado[conexionId],
-      });
-      if (aceptado === null) return;
-      const aviso = mensajeATexto(aceptado);
-      for (const ocupante of ocupantesDeSala(estado, aceptado.salaId)) {
-        conexiones.get(ocupante.conexionId)?.enviarTexto(aviso);
-      }
+      aspectos.interceptarEventoSala(
+        "emote",
+        fichasConexion.get(conexionId),
+        estado[conexionId],
+        () => {
+          conexiones.get(conexionId)?.cerrar();
+          alCerrar(conexionId);
+        },
+        (contexto) => {
+          const aceptado = aceptarMensajeEmote(mensaje, contexto);
+          if (aceptado === null) return;
+          const aviso = mensajeATexto(aceptado);
+          for (const ocupante of ocupantesDeSala(estado, aceptado.salaId)) {
+            conexiones.get(ocupante.conexionId)?.enviarTexto(aviso);
+          }
+        },
+      );
       return;
     }
 
     if (mensaje.tipo === "mover") {
-      const ficha =
-        fichasConexion.get(conexionId);
-
-      const sesion =
-        ficha === undefined
-          ? null
-          : sesiones.consultar(ficha);
-
-      const jugador =
-        estado[conexionId];
-
-      if (sesion === null) {
-        conexiones
-          .get(conexionId)
-          ?.cerrar();
-
-        alCerrar(conexionId);
-        return;
-      }
-
-      if (
-        jugador === undefined ||
-        jugador.jugadorId !== sesion.usuarioId ||
-        mensaje.origen !== jugador.jugadorId ||
-        mensaje.salaId !== jugador.salaId ||
-        mensaje.carga === null ||
-        typeof mensaje.carga !== "object"
-      ) {
-        return;
-      }
-
-      const punto =
-        mensaje.carga as Record<
-          string,
-          unknown
-        >;
-
-      if (
-        typeof punto.x !== "number" ||
-        typeof punto.y !== "number" ||
-        !Number.isFinite(punto.x) ||
-        !Number.isFinite(punto.y) ||
-        punto.x < 0 ||
-        punto.x > anchoSala ||
-        punto.y < 0 ||
-        punto.y > altoSala
-      ) {
-        return;
-      }
-
-      const posicion = {
-        x: punto.x,
-        y: punto.y,
-      };
-
-      posiciones.set(
-        conexionId,
-        posicion,
+      aspectos.interceptarEventoSala(
+        "mover",
+        fichasConexion.get(conexionId),
+        estado[conexionId],
+        () => {
+          conexiones.get(conexionId)?.cerrar();
+          alCerrar(conexionId);
+        },
+        ({ jugador }) => {
+          if (
+            mensaje.origen !== jugador.jugadorId ||
+            mensaje.salaId !== jugador.salaId ||
+            mensaje.carga === null ||
+            typeof mensaje.carga !== "object"
+          ) {
+            return;
+          }
+          const punto = mensaje.carga as Record<string, unknown>;
+          if (
+            typeof punto.x !== "number" ||
+            typeof punto.y !== "number" ||
+            !Number.isFinite(punto.x) ||
+            !Number.isFinite(punto.y) ||
+            punto.x < 0 ||
+            punto.x > anchoSala ||
+            punto.y < 0 ||
+            punto.y > altoSala
+          ) {
+            return;
+          }
+          const posicion = { x: punto.x, y: punto.y };
+          posiciones.set(conexionId, posicion);
+          const aviso = mensajeATexto(
+            crearMensaje("mover", jugador.jugadorId, jugador.salaId, posicion),
+          );
+          for (const ocupante of ocupantesDeSala(estado, jugador.salaId)) {
+            conexiones.get(ocupante.conexionId)?.enviarTexto(aviso);
+          }
+        },
       );
-
-      const aviso =
-        mensajeATexto(
-          crearMensaje(
-            "mover",
-            jugador.jugadorId,
-            jugador.salaId,
-            posicion,
-          ),
-        );
-
-      for (
-        const ocupante
-        of ocupantesDeSala(
-          estado,
-          jugador.salaId,
-        )
-      ) {
-        conexiones
-          .get(ocupante.conexionId)
-          ?.enviarTexto(aviso);
-      }
-
       return;
     }
 
@@ -478,7 +454,7 @@ export function crearServidor(
     }
 
 const ficha =
-  leerFicha(mensaje.carga);
+  extraerFichaCarga(mensaje.carga);
 
 if (ficha === null) {
   conexiones
@@ -543,18 +519,13 @@ if (
       ficha,
     );
 
+    aspectos.registrarEntradaConexion(conexionId, anterior, actual);
     if (
       anterior?.salaId !==
         actual.salaId ||
       anterior.jugadorId !==
         actual.jugadorId
     ) {
-      actividad.registrarSalida(conexionId);
-      actividad.registrarEntrada(
-        conexionId,
-        Number(sesion.usuarioId),
-        actual.salaId,
-      );
       posiciones.set(
         conexionId,
         {
@@ -735,100 +706,110 @@ if (
       await leerCuerpo(pedido);
 
     if (ruta === rutaPerfil) {
-      const mensaje = texto === null ? null : textoAMensaje(texto);
-      const ficha = mensaje?.tipo === "perfil" ? leerFicha(mensaje.carga) : null;
-      const sesion = ficha === null ? null : sesiones.consultar(ficha);
-      if (sesion === null) {
-        responder(respuesta, 401, crearMensaje("perfil", "servidor", "campus", { error: "sesionInvalida" }));
-        return;
-      }
-      const perfil = opciones.persistencia.recuperarPerfil(Number(sesion.usuarioId));
-      if (perfil === null) {
-        responder(respuesta, 404, crearMensaje("perfil", "servidor", "campus", { error: "perfilInexistente" }));
-        return;
-      }
-      responder(respuesta, 200, crearMensaje("perfil", "servidor", "campus", {
-        avatar: perfil.avatar,
-        monedas: perfil.monedas,
-        inventario: perfil.inventario,
-      }));
-      return;
-    }if (ruta === rutaApariencia) {
-      const mensaje = texto === null ? null : textoAMensaje(texto);
-      const ficha = mensaje?.tipo === "apariencia" ? leerFicha(mensaje.carga) : null;
-      const sesion = ficha === null ? null : sesiones.consultar(ficha);
-      if (sesion === null || mensaje === null) {
-        responder(
-          respuesta,
-          401,
-          crearMensaje("apariencia", "servidor", "campus", { ok: false, error: "sesionInvalida" }),
-        );
-        return;
-      }
-      const resultado = opciones.persistencia.guardarApariencia(
-        Number(sesion.usuarioId),
-        mensaje.carga,
-      );
-      const estadoHttp = resultado.ok
-        ? 200
-        : resultado.error === "perfilInexistente"
-          ? 404
-          : 400;
-      responder(
-        respuesta,
-        estadoHttp,
-        crearMensaje("apariencia", "servidor", "campus", resultado),
+      aspectos.interceptarHttpProtegido(
+        rutaPerfil,
+        "perfil",
+        texto,
+        false,
+        () => responder(respuesta, 401, crearMensaje("perfil", "servidor", "campus", { error: "sesionInvalida" })),
+        ({ sesion }) => {
+          const perfil = opciones.persistencia.recuperarPerfil(Number(sesion.usuarioId));
+          if (perfil === null) {
+            responder(respuesta, 404, crearMensaje("perfil", "servidor", "campus", { error: "perfilInexistente" }));
+            return;
+          }
+          responder(respuesta, 200, crearMensaje("perfil", "servidor", "campus", {
+            avatar: perfil.avatar,
+            monedas: perfil.monedas,
+            inventario: perfil.inventario,
+          }));
+        },
       );
       return;
     }
-if (ruta === rutaRecompensa) {
-      const mensaje = texto === null ? null : textoAMensaje(texto);
-      const ficha = mensaje?.tipo === "monedas" ? leerFicha(mensaje.carga) : null;
-      const sesion = ficha === null ? null : sesiones.consultar(ficha);
-      if (sesion === null || mensaje === null || mensaje.origen !== sesion.usuarioId) {
-        responder(
+    if (ruta === rutaApariencia) {
+      aspectos.interceptarHttpProtegido(
+        rutaApariencia,
+        "apariencia",
+        texto,
+        false,
+        () => responder(
+          respuesta,
+          401,
+          crearMensaje("apariencia", "servidor", "campus", { ok: false, error: "sesionInvalida" }),
+        ),
+        ({ sesion, mensaje }) => {
+          const resultado = opciones.persistencia.guardarApariencia(
+            Number(sesion.usuarioId),
+            mensaje.carga,
+          );
+          if (resultado.ok) {
+            aplicar(actualizarAparienciaJugador(estado, sesion.usuarioId, resultado.apariencia));
+          }
+          const estadoHttp = resultado.ok
+            ? 200
+            : resultado.error === "perfilInexistente"
+              ? 404
+              : 400;
+          responder(
+            respuesta,
+            estadoHttp,
+            crearMensaje("apariencia", "servidor", "campus", resultado),
+          );
+        },
+      );
+      return;
+    }
+    if (ruta === rutaRecompensa) {
+      aspectos.interceptarHttpProtegido(
+        rutaRecompensa,
+        "monedas",
+        texto,
+        true,
+        () => responder(
           respuesta,
           401,
           crearMensaje("monedas", "servidor", "campus", {
             ok: false,
             error: "sesionInvalida",
           }),
-        );
-        return;
-      }
-      const resultado = opciones.persistencia.acreditarRecompensa(
-        Number(sesion.usuarioId),
-        mensaje.carga,
-      );
-      if (!resultado.ok) {
-        const estadoHttp =
-          resultado.error === "partidaDuplicada"
-            ? 409
-            : resultado.error === "usuarioInexistente"
-              ? 404
-              : 400;
-        responder(
-          respuesta,
-          estadoHttp,
-          crearMensaje("monedas", "servidor", "campus", {
-            ok: false,
-            error: resultado.error,
-          }),
-        );
-        return;
-      }
-      responder(
-        respuesta,
-        200,
-        crearMensaje("monedas", "servidor", "campus", {
-          ok: true,
-          partidaId: resultado.partida.partidaId,
-          salaId: resultado.partida.salaId,
-          rondaId: resultado.partida.rondaId,
-          aciertos: resultado.partida.aciertos,
-          monedasGanadas: resultado.monedasGanadas,
-          monedasTotales: resultado.monedasTotales,
-        }),
+        ),
+        ({ sesion, mensaje }) => {
+          const resultado = opciones.persistencia.acreditarRecompensa(
+            Number(sesion.usuarioId),
+            mensaje.carga,
+          );
+          if (!resultado.ok) {
+            const estadoHttp =
+              resultado.error === "partidaDuplicada"
+                ? 409
+                : resultado.error === "usuarioInexistente"
+                  ? 404
+                  : 400;
+            responder(
+              respuesta,
+              estadoHttp,
+              crearMensaje("monedas", "servidor", "campus", {
+                ok: false,
+                error: resultado.error,
+              }),
+            );
+            return;
+          }
+          responder(
+            respuesta,
+            200,
+            crearMensaje("monedas", "servidor", "campus", {
+              ok: true,
+              partidaId: resultado.partida.partidaId,
+              salaId: resultado.partida.salaId,
+              rondaId: resultado.partida.rondaId,
+              aciertos: resultado.partida.aciertos,
+              monedasGanadas: resultado.monedasGanadas,
+              monedasTotales: resultado.monedasTotales,
+            }),
+          );
+        },
       );
       return;
     }
@@ -1127,6 +1108,11 @@ if (ruta === rutaRecompensa) {
             .closeAllConnections();
         },
       );
+    },
+
+    // Expone la bitácora inmutable de accesos y tiempos registrada por los interceptores.
+    consultarBitacora(): readonly EntradaBitacora[] {
+      return aspectos.consultarBitacora();
     },
   };
 }

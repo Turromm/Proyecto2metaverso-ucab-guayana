@@ -229,3 +229,38 @@ export function ocupantesDeSala(
 ): readonly JugadorEnSala[] {
   return ocupantesDe(estado, salaId, "");
 }
+
+// Actualiza el aspecto de un estudiante conectado y avisa a quienes comparten su sala.
+export function actualizarAparienciaJugador(
+  estado: EstadoPresencia,
+  jugadorId: string,
+  apariencia: AparienciaAvatar,
+): ResultadoPresencia {
+  const conexionId = buscarJugador(estado, jugadorId);
+  if (conexionId === null) {
+    return sinCambio(estado);
+  }
+  const actual = estado[conexionId];
+  if (actual === undefined || mismaApariencia(actual.apariencia, apariencia)) {
+    return sinCambio(estado);
+  }
+  const actualizado: JugadorEnSala = {
+    ...actual,
+    apariencia,
+  };
+  const siguiente: EstadoPresencia = {
+    ...estado,
+    [conexionId]: actualizado,
+  };
+  const avisos: AvisoPresencia[] = ocupantesDe(siguiente, actualizado.salaId, "").map(
+    (ocupante) => ({
+      conexionId: ocupante.conexionId,
+      mensaje: mensajeEntrada(actualizado),
+    }),
+  );
+  return {
+    estado: siguiente,
+    avisos,
+    conexionesACerrar: [],
+  };
+}
