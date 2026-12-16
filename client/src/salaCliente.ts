@@ -24,10 +24,19 @@ import {
 } from "../../shared/src/guias.js";
 import type { ResultadoRonda } from "../../shared/src/motorDecisiones.js";
 import type { Punto } from "../../shared/src/movimiento.js";
-import { dibujarEscena } from "./dibujarEscenas.js";
+import { dibujarEscena, dibujarParedesComunicacion } from "./dibujarEscenas.js";
+import { dibujarMobiliario, mueblesDeSala } from "./recursosGraficos.js";
 import {
   destinoDesdeClic,
+  ampliarPuntoCasa,
+  desproyectarPuntoSala,
+  escalaCasa,
+  pasoRemoto,
+  proyeccionSala,
+  proyectarPuntoSala,
+  reducirPuntoCasa,
   siguientePaso,
+  type AnimacionRemota,
 } from "./movimiento.js";
 
 /**
@@ -202,7 +211,7 @@ const npcPlantaCasa: NpcSala = {
   nombre: "Sofía",
   posicion: { x: 626, y: 318 },
   dialogos: [
-    "Soy Sofía. Por puertas 3 y 4 subes 3 escalones rojos, plataforma azul y otros 3.",
+    "Soy Sofía. Por las puertas 3 y 4 subes tres escalones, una plataforma y otros tres.",
     "También llegas por la rampa interlineada; desde allí todo está a nivel de suelo.",
     "Junto a Banesco y la puerta 1 está la cantina CDE; allí te espera Mateo.",
     "Traer tu termo reutilizable y separar residuos cuida la Casa del Estudiante.",
@@ -392,7 +401,8 @@ export function avanzarSalaLocal(
   const nuevaPosicion = siguientePaso(
     estado.posicion,
     estado.destino,
-    avanceAvatar,
+    // La Casa tiene más separación visible; mantiene una velocidad de pantalla semejante.
+    estado.salaId === "casaEstudiante" ? avanceAvatar / escalaCasa.horizontal : avanceAvatar,
   );
   let cambio = false;
   const npcs = estado.npcs.map((npc) => {
@@ -481,12 +491,16 @@ export function avanzarAmbientacionSala(
 export function obtenerDestinoSalaDesdeEvento(
   evento: MouseEvent,
   canvas: HTMLCanvasElement,
+  salaId?: IdSala,
 ): Punto {
-  return destinoDesdeClic(
+  const punto = destinoDesdeClic(
     evento.clientX,
     evento.clientY,
     canvas.getBoundingClientRect(),
   );
+  if (salaId !== "comunicacionSocial" && salaId !== "casaEstudiante") return punto;
+  const destino = salaId === "casaEstudiante" ? reducirPuntoCasa(punto) : desproyectarPuntoSala(punto);
+  return { x: Math.max(0, Math.min(anchoSala, destino.x)), y: Math.max(0, Math.min(altoSala, destino.y)) };
 }
 
 /**
@@ -495,9 +509,12 @@ export function obtenerDestinoSalaDesdeEvento(
 function dibujarNpc(
   contexto: CanvasRenderingContext2D,
   npc: NpcSala,
+  animacion?: AnimacionRemota,
+  instante = 0,
 ): void {
   const color = npc.esGuia ? colorGuia : colorHabitante;
   contexto.save();
+
 
   if (npc.dentroDeRango) {
     contexto.beginPath();
@@ -507,22 +524,12 @@ function dibujarNpc(
     contexto.stroke();
   }
 
-  contexto.beginPath();
-  contexto.arc(npc.posicion.x, npc.posicion.y, radioNpc, 0, Math.PI * 2);
-  contexto.fillStyle = color;
-  contexto.fill();
-  contexto.strokeStyle = bordeAvatar;
-  contexto.lineWidth = 3;
-  contexto.stroke();
-
-  // Una cara y una señal de misión distinguen al guía sin modificar su área de interacción.
-  contexto.beginPath();
-  contexto.arc(npc.posicion.x, npc.posicion.y - 4, 7, 0, Math.PI * 2);
-  contexto.fillStyle = "#ffdbb4";
-  contexto.fill();
-  contexto.fillStyle = "#294653";
-  contexto.fillRect(npc.posicion.x - 4, npc.posicion.y - 5, 2, 2);
-  contexto.fillRect(npc.posicion.x + 2, npc.posicion.y - 5, 2, 2);
+  // Los habitantes comparten la silueta del jugador y conservan su zona de interacción.
+  dibujarAvatar(contexto, npc.posicion, {
+    color: npc.esGuia ? "#f1c27d" : "#c68642",
+    ropa: npc.esGuia ? "uniforme" : "camiseta",
+    accesorio: "ninguno",
+  }, undefined, 0, pasoRemoto(animacion, instante), animacion?.direccion);
   if (npc.esGuia && !npc.dialogoVisible) {
     contexto.fillStyle = "#ffcf64";
     contexto.fillRect(npc.posicion.x - 8, npc.posicion.y - 37, 16, 19);
@@ -544,20 +551,7 @@ function dibujarNpc(
 
   if (npc.dialogoVisible) {
     const texto = npc.dialogos[npc.indiceDialogo] ?? "";
-    const anchoGlobo = Math.min(460, Math.max(220, texto.length * 6.2));
-    const altoGlobo = 34;
-    const xGlobo = Math.max(12, Math.min(anchoSala - anchoGlobo - 12, npc.posicion.x - anchoGlobo / 2));
-    const yGlobo = Math.max(8, npc.posicion.y - radioNpc - altoGlobo - 10);
-
-    contexto.fillStyle = "#ffffff";
-    contexto.fillRect(xGlobo, yGlobo, anchoGlobo, altoGlobo);
-    contexto.strokeStyle = color;
-    contexto.lineWidth = 2;
-    contexto.strokeRect(xGlobo, yGlobo, anchoGlobo, altoGlobo);
-
-    contexto.fillStyle = "#172c3d";
-    contexto.textBaseline = "middle";
-    contexto.fillText(texto, xGlobo + anchoGlobo / 2, yGlobo + altoGlobo / 2);
+    dibujarBurbuja(contexto, npc.posicion, texto, color);
   }
 
   contexto.restore();
@@ -572,6 +566,8 @@ function dibujarAvatar(
   apariencia: AparienciaAvatar,
   gesto?: GestoEmote,
   faseAnimacion = 0,
+  paso = 0,
+  direccion: Punto = { x: 0, y: 1 },
 ): void {
   const balanceoX = gesto === "bailar" ? Math.sin(faseAnimacion) * 3.5 : 0;
   const saltoY =
@@ -585,6 +581,17 @@ function dibujarAvatar(
 
   contexto.save();
 
+  // La sombra y las piernas completan la silueta sin modificar la posición del jugador.
+  contexto.fillStyle = "rgba(29, 52, 52, 0.22)";
+  contexto.beginPath();
+  contexto.arc(posicion.x, posicion.y + 12, 10, 0, Math.PI * 2);
+  contexto.fill();
+  contexto.fillStyle = "#314d62";
+  contexto.fillRect(centroX - 8, centroY + 4, 6, 12 + paso);
+  contexto.fillRect(centroX + 2, centroY + 4, 6, 12 - paso);
+  contexto.fillStyle = "#243946";
+  contexto.fillRect(centroX - 9, centroY + 13 + paso, 8, 4);
+  contexto.fillRect(centroX + 1, centroY + 13 - paso, 8, 4);
   if (gesto === "sentarse") {
     contexto.fillStyle = "#64748b";
     contexto.fillRect(centroX - 11, centroY + 10, 22, 5);
@@ -595,6 +602,24 @@ function dibujarAvatar(
     contexto.fillRect(centroX - radioAvatar - 6, centroY - 4, 8, 16);
   }
 
+  // Mangas y manos amplían la silueta y mantienen visible la personalización del tono de piel.
+  contexto.fillStyle = colorRopa[apariencia.ropa];
+  contexto.beginPath();
+  contexto.arc(centroX - 11, centroY + 3, 5, 0, Math.PI * 2);
+  contexto.fill();
+  contexto.beginPath();
+  contexto.arc(centroX + 11, centroY + 3, 5, 0, Math.PI * 2);
+  contexto.fill();
+  if (gesto !== "saludar" && gesto !== "bailar") {
+    contexto.fillStyle = apariencia.color;
+    contexto.beginPath();
+    contexto.arc(centroX - 13, centroY + 7, 3.5, 0, Math.PI * 2);
+    contexto.fill();
+    contexto.beginPath();
+    contexto.arc(centroX + 13, centroY + 7, 3.5, 0, Math.PI * 2);
+    contexto.fill();
+  }
+
   contexto.beginPath();
   contexto.arc(centroX, centroY + 4, radioAvatar - 2, 0, Math.PI * 2);
   contexto.fillStyle = colorRopa[apariencia.ropa];
@@ -602,6 +627,11 @@ function dibujarAvatar(
   contexto.strokeStyle = bordeAvatar;
   contexto.lineWidth = 2;
   contexto.stroke();
+  // Un brillo discreto separa el torso de los brazos sin introducir otra textura por color.
+  contexto.fillStyle = "rgba(255, 255, 255, 0.17)";
+  contexto.beginPath();
+  contexto.arc(centroX - 3, centroY + 1, 5, 0, Math.PI * 2);
+  contexto.fill();
 
   if (gesto === "saludar") {
     const manoY = centroY - 7 + Math.sin(faseAnimacion * 1.6) * 3;
@@ -624,26 +654,52 @@ function dibujarAvatar(
   }
 
   contexto.beginPath();
-  contexto.arc(centroX, centroY - 6, 8, 0, Math.PI * 2);
+  contexto.arc(centroX, centroY - 10, 10, 0, Math.PI * 2);
   contexto.fillStyle = apariencia.color;
   contexto.fill();
   contexto.stroke();
 
-  if (apariencia.accesorio === "gorra") {
-    contexto.fillStyle = "#1e293b";
+  // La parte posterior y el cabello hacen legible la orientación sin cambiar el color elegido.
+  const miraAlFrente = direccion.y >= 0 || Math.abs(direccion.x) > Math.abs(direccion.y);
+  contexto.fillStyle = "#44342d";
+  contexto.beginPath();
+  contexto.arc(centroX, centroY - 14, 7, Math.PI, 0);
+  contexto.fill();
+  if (!miraAlFrente) {
     contexto.beginPath();
-    contexto.arc(centroX, centroY - 8, 8, Math.PI, 0);
+    contexto.arc(centroX, centroY - 10, 8, 0, Math.PI * 2);
+    contexto.fill();
+  } else {
+    contexto.fillStyle = "rgba(255, 255, 255, 0.18)";
+    contexto.beginPath();
+    contexto.arc(centroX - 4, centroY - 12, 3, 0, Math.PI * 2);
     contexto.fill();
   }
 
-  if (apariencia.accesorio === "gafas") {
+  contexto.fillStyle = "#253d44";
+  if (miraAlFrente) {
+    const desplazamiento = direccion.x > 0 ? 2 : direccion.x < 0 ? -2 : 0;
+    contexto.fillRect(centroX - 4 + desplazamiento, centroY - 11, 2, 3);
+    contexto.fillRect(centroX + 2 + desplazamiento, centroY - 11, 2, 3);
+    contexto.fillStyle = "#85584b";
+    contexto.fillRect(centroX - 1 + desplazamiento, centroY - 5, 3, 1);
+  }
+
+  if (apariencia.accesorio === "gorra") {
+    contexto.fillStyle = "#1e293b";
+    contexto.beginPath();
+    contexto.arc(centroX, centroY - 13, 10, Math.PI, 0);
+    contexto.fill();
+  }
+
+  if (apariencia.accesorio === "gafas" && miraAlFrente) {
     contexto.strokeStyle = "#172c3d";
     contexto.lineWidth = 1.5;
     contexto.beginPath();
-    contexto.arc(centroX - 3, centroY - 6, 2.2, 0, Math.PI * 2);
+    contexto.arc(centroX - 3, centroY - 10, 2.8, 0, Math.PI * 2);
     contexto.stroke();
     contexto.beginPath();
-    contexto.arc(centroX + 3, centroY - 6, 2.2, 0, Math.PI * 2);
+    contexto.arc(centroX + 3, centroY - 10, 2.8, 0, Math.PI * 2);
     contexto.stroke();
   }
 
@@ -772,7 +828,7 @@ function dibujarGesto(
 }
 
 // Mantiene el texto junto al avatar y dentro del lienzo aun cerca de sus bordes.
-function dibujarBurbuja(contexto: CanvasRenderingContext2D, posicion: Punto, texto: string): void {
+function dibujarBurbuja(contexto: CanvasRenderingContext2D, posicion: Punto, texto: string, borde = "#30465a"): void {
   contexto.save();
   contexto.font = "14px sans-serif";
   const lineas: string[] = [];
@@ -791,7 +847,7 @@ function dibujarBurbuja(contexto: CanvasRenderingContext2D, posicion: Punto, tex
   const y = Math.max(4, posicion.y - radioAvatar - alto - 8);
   contexto.fillStyle = "#ffffff";
   contexto.fillRect(x, y, ancho, alto);
-  contexto.strokeStyle = "#30465a";
+  contexto.strokeStyle = borde;
   contexto.lineWidth = 1;
   contexto.strokeRect(x, y, ancho, alto);
   contexto.fillStyle = "#172c3d";
@@ -835,8 +891,13 @@ export function dibujarSalaLocal(
   burbujas: Readonly<Record<string, string>> = {},
   gestos: Readonly<Record<string, GestoEmote>> = {},
   aspectos: Readonly<Record<string, AspectoConectado>> = {},
-  faseAnimacion = 0,
+  animacionLocal?: { readonly paso: number; readonly direccion: Punto },
+  instante = 0,
+  animacionesRemotas: Readonly<Record<string, AnimacionRemota>> = {},
+  animacionesNpcs: Readonly<Record<string, AnimacionRemota>> = {},
+  proyectar = false,
 ): void {
+  const faseAnimacion = instante / 140;
   const escena = buscarEscenaSala(estado.salaId);
 
   if (escena === null) {
@@ -850,47 +911,66 @@ export function dibujarSalaLocal(
     escena.alto,
   );
 
-  dibujarEscena(contexto, escena);
-  for (const npc of estado.npcs) {
-    dibujarNpc(contexto, npc);
+  const vistaInclinada = proyectar && estado.salaId === "comunicacionSocial";
+  const casaAmpliada = proyectar && estado.salaId === "casaEstudiante";
+  const puntoVisible = (punto: Punto): Punto => vistaInclinada ? proyectarPuntoSala(punto) : casaAmpliada ? ampliarPuntoCasa(punto) : punto;
+  if (vistaInclinada) {
+    contexto.save();
+    const matriz = proyeccionSala;
+    contexto.transform(matriz.a, matriz.b, matriz.c, matriz.d, matriz.x, matriz.y);
+    dibujarEscena(contexto, escena, true);
+    contexto.restore();
+    dibujarParedesComunicacion(contexto, escena);
+  } else if (casaAmpliada) {
+    contexto.save();
+    contexto.transform(escalaCasa.horizontal, 0, 0, 1, escalaCasa.desplazamientoX, 0);
+    dibujarEscena(contexto, escena, false, true);
+    contexto.restore();
+  } else {
+    dibujarEscena(contexto, escena);
   }
   if (estado.minijuegoAbierto !== null) {
     dibujarAvisoMinijuego(contexto, estado.minijuegoAbierto.aviso);
   }
   const aspectoLocal = aspectoDe(aspectos, jugadorLocalId);
   const gestoLocalActivo = jugadorLocalId === undefined ? undefined : gestos[jugadorLocalId];
-  dibujarAvatar(
-    contexto,
-    estado.posicion,
-    aspectoLocal?.apariencia ?? aparienciaInicial,
-    gestoLocalActivo,
-    faseAnimacion,
-  );
-  if (aspectoLocal !== undefined) {
-    dibujarRotuloJugador(contexto, estado.posicion, aspectoLocal);
+  // Ordenar por el punto de apoyo permite pasar tanto delante como detrás del mobiliario.
+  const elementos: Array<{ y: number; dibujar: () => void }> = [];
+  for (const mueble of mueblesDeSala(estado.salaId)) {
+    const punto = puntoVisible(mueble);
+    elementos.push({ y: punto.y, dibujar: () => dibujarMobiliario(contexto, mueble.pieza, punto.x, punto.y) });
   }
+  for (const npc of estado.npcs) {
+    const visible = { ...npc, posicion: puntoVisible(npc.posicion) };
+    elementos.push({ y: visible.posicion.y, dibujar: () => dibujarNpc(contexto, visible, animacionesNpcs[npc.id], instante) });
+  }
+  const posicionLocal = puntoVisible(estado.posicion);
+  elementos.push({ y: posicionLocal.y, dibujar: () => {
+    dibujarAvatar(contexto, posicionLocal, aspectoLocal?.apariencia ?? aparienciaInicial,
+      gestoLocalActivo, faseAnimacion, animacionLocal?.paso, animacionLocal?.direccion);
+    if (aspectoLocal !== undefined) dibujarRotuloJugador(contexto, posicionLocal, aspectoLocal);
+  } });
 
   for (const [jugadorId, posicion] of Object.entries(posicionesRemotas)) {
     if (jugadorId === jugadorLocalId) continue;
     const aspectoRemoto = aspectoDe(aspectos, jugadorId);
-    dibujarAvatar(
-      contexto,
-      posicion,
-      aspectoRemoto?.apariencia ?? aparienciaInicial,
-      gestos[jugadorId],
-      faseAnimacion,
-    );
-    if (aspectoRemoto !== undefined) {
-      dibujarRotuloJugador(contexto, posicion, aspectoRemoto);
-    }
+    const visible = puntoVisible(posicion);
+    elementos.push({ y: visible.y, dibujar: () => {
+      const animacion = animacionesRemotas[jugadorId];
+      dibujarAvatar(contexto, visible, aspectoRemoto?.apariencia ?? aparienciaInicial, gestos[jugadorId], faseAnimacion,
+        pasoRemoto(animacion, instante), animacion?.direccion);
+      if (aspectoRemoto !== undefined) dibujarRotuloJugador(contexto, visible, aspectoRemoto);
+    } });
   }
+  elementos.sort((primero, segundo) => primero.y - segundo.y);
+  for (const elemento of elementos) elemento.dibujar();
 
   if (jugadorLocalId !== undefined && burbujas[jugadorLocalId] !== undefined) {
-    dibujarBurbuja(contexto, estado.posicion, burbujas[jugadorLocalId]);
+    dibujarBurbuja(contexto, posicionLocal, burbujas[jugadorLocalId]);
   }
   for (const [jugadorId, posicion] of Object.entries(posicionesRemotas)) {
     const texto = burbujas[jugadorId];
-    if (jugadorId !== jugadorLocalId && texto !== undefined) dibujarBurbuja(contexto, posicion, texto);
+    if (jugadorId !== jugadorLocalId && texto !== undefined) dibujarBurbuja(contexto, puntoVisible(posicion), texto);
   }
 
   if (jugadorLocalId !== undefined) {
@@ -898,12 +978,12 @@ export function dibujarSalaLocal(
     if (gestoLocal !== undefined) {
       dibujarAnimoSobreCabeza(
         contexto,
-        estado.posicion,
+        posicionLocal,
         gestoLocal,
         burbujas[jugadorLocalId] !== undefined,
         faseAnimacion,
       );
-      dibujarGesto(contexto, estado.posicion, gestoLocal, aspectoLocal !== undefined);
+      dibujarGesto(contexto, posicionLocal, gestoLocal, aspectoLocal !== undefined);
     }
   }
   for (const [jugadorId, posicion] of Object.entries(posicionesRemotas)) {
@@ -911,12 +991,12 @@ export function dibujarSalaLocal(
     if (jugadorId !== jugadorLocalId && gesto !== undefined) {
       dibujarAnimoSobreCabeza(
         contexto,
-        posicion,
+        puntoVisible(posicion),
         gesto,
         burbujas[jugadorId] !== undefined,
         faseAnimacion,
       );
-      dibujarGesto(contexto, posicion, gesto, aspectoDe(aspectos, jugadorId) !== undefined);
+      dibujarGesto(contexto, puntoVisible(posicion), gesto, aspectoDe(aspectos, jugadorId) !== undefined);
     }
   }
 }

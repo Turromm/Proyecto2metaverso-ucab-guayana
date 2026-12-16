@@ -1,6 +1,8 @@
 import { buscarSalaPorId, catalogoSalas } from "../../shared/src/catalogoSalas.js";
 import type { IdSala } from "../../shared/src/catalogoSalas.js";
 import { dibujarMapa } from "./dibujarMapa.js";
+import { actualizarAnimacionesRemotas, type AnimacionRemota } from "./movimiento.js";
+import { cargarRecursosGraficos, cargarTexturaSuelo } from "./recursosGraficos.js";
 import { elegirDestino } from "./elegirSala.js";
 import type { PuntoMapa } from "./elegirSala.js";
 import {
@@ -498,15 +500,22 @@ const contextoSalaActivo: CanvasRenderingContext2D =
 
   let posicionesRemotas:
     Readonly<Record<string, Punto>> = {};
+  // La orientación remota se deriva de los cambios de posición, no modifica el protocolo.
+  let animacionesRemotas: Readonly<Record<string, AnimacionRemota>> = {};
+  // Los NPC comparten la misma animación visual sin intervenir en sus reglas de patrulla.
+  let animacionesNpcs: Readonly<Record<string, AnimacionRemota>> = {};
 
   // Cada emisor conserva su mensaje y vencimiento sin afectar a los demás.
   let burbujas: Readonly<Record<string, string>> = {};
   const vencimientosBurbuja = new Map<string, ReturnType<typeof setTimeout>>();
   let gestos: Readonly<Record<string, GestoEmote>> = {};
   const vencimientosGesto = new Map<string, ReturnType<typeof setTimeout>>();
+  let animacionGestos: number | null = null;
 
   let jugadorLocalId: string | null = null;
   let aparienciaLocal: AparienciaAvatar = aparienciaInicial;
+  // El paso es visual y no altera la posición que se transmite al servidor.
+  let animacionLocal: { paso: number; direccion: Punto } = { paso: 0, direccion: { x: 0, y: 1 } };
   let aspectosJugadores: Readonly<Record<string, AspectoConectado>> = {};
   let generacionConexion = 0;
   let partidaComunicacionId: string | null = null;
@@ -539,16 +548,33 @@ const contextoSalaActivo: CanvasRenderingContext2D =
       burbujas,
       gestos,
       aspectosJugadores,
-      Date.now() / 160,
+      animacionLocal,
+      performance.now(),
+      animacionesRemotas,
+      animacionesNpcs,
+      true,
     );
   }
 
   // Pulso ambiental: mueve a los NPC no guías y anima gestos aunque el avatar esté quieto.
   setInterval(() => {
     if (estadoSalaActual === null) return;
-    estadoSalaActual = avanzarAmbientacionSala(estadoSalaActual);
+    const antes = estadoSalaActual;
+    estadoSalaActual = avanzarAmbientacionSala(antes);
+    const posicionesAnteriores = Object.fromEntries(antes.npcs.map((npc) => [npc.id, npc.posicion]));
+    const posicionesActuales = Object.fromEntries(estadoSalaActual.npcs.map((npc) => [npc.id, npc.posicion]));
+    animacionesNpcs = actualizarAnimacionesRemotas(posicionesAnteriores, posicionesActuales, animacionesNpcs, performance.now());
     redibujarSalaActual();
   }, 120);
+  // Solo mantiene cuadros activos mientras haya un gesto visible en la sala.
+  function animarGestos(): void {
+    if (estadoSalaActual === null || Object.keys(gestos).length === 0) {
+      animacionGestos = null;
+      return;
+    }
+    redibujarSalaActual();
+    animacionGestos = requestAnimationFrame(animarGestos);
+  }
 
   function cerrarConexionMultijugador(): void {
     generacionConexion += 1;
@@ -558,6 +584,8 @@ const contextoSalaActivo: CanvasRenderingContext2D =
     conexion?.cerrar();
 
     posicionesRemotas = {};
+    animacionesRemotas = {};
+    animacionesNpcs = {};
     jugadorLocalId = null;
     aspectosJugadores = {};
     for (const vencimiento of vencimientosBurbuja.values()) clearTimeout(vencimiento);
@@ -566,6 +594,8 @@ const contextoSalaActivo: CanvasRenderingContext2D =
     for (const vencimiento of vencimientosGesto.values()) clearTimeout(vencimiento);
     vencimientosGesto.clear();
     gestos = {};
+    if (animacionGestos !== null) cancelAnimationFrame(animacionGestos);
+    animacionGestos = null;
     textoChat.value = "";
   }
 
@@ -610,12 +640,21 @@ const contextoSalaActivo: CanvasRenderingContext2D =
       return;
     }
 
+    const posicionAnterior = estadoSalaActual.posicion;
     estadoSalaActual =
       avanzarSalaLocal(
         estadoSalaActual,
       );
 
     const alcanzado = avatarEnDestino(estadoSalaActual);
+    const direccion = {
+      x: estadoSalaActual.posicion.x - posicionAnterior.x,
+      y: estadoSalaActual.posicion.y - posicionAnterior.y,
+    };
+    animacionLocal = {
+      direccion: direccion.x === 0 && direccion.y === 0 ? animacionLocal.direccion : direccion,
+      paso: alcanzado ? 0 : Math.sin(performance.now() / 100) * 3,
+    };
     conexionMultijugador?.enviarPosicion(
       estadoSalaActual.posicion,
       alcanzado,
@@ -729,6 +768,12 @@ const contextoSalaActivo: CanvasRenderingContext2D =
     reiniciarMinijuego();
 
     redibujarSalaActual();
+    void cargarRecursosGraficos().then((cargado) => {
+      if (cargado && estadoSalaActual?.salaId === salaId) redibujarSalaActual();
+    });
+    if (salaId === "casaEstudiante") void cargarTexturaSuelo().then((cargado) => {
+      if (cargado && estadoSalaActual?.salaId === salaId) redibujarSalaActual();
+    });
     estadoSala.textContent = "Conectando al servidor multijugador...";
 
     try {
@@ -744,6 +789,7 @@ const contextoSalaActivo: CanvasRenderingContext2D =
             return;
           }
 
+          animacionesRemotas = actualizarAnimacionesRemotas(posicionesRemotas, posiciones, animacionesRemotas, performance.now());
           posicionesRemotas = posiciones;
           redibujarSalaActual();
         },
@@ -776,6 +822,7 @@ const contextoSalaActivo: CanvasRenderingContext2D =
           const anterior = vencimientosGesto.get(jugadorId);
           if (anterior !== undefined) clearTimeout(anterior);
           gestos = { ...gestos, [jugadorId]: gesto };
+          if (animacionGestos === null) animacionGestos = requestAnimationFrame(animarGestos);
           vencimientosGesto.set(jugadorId, setTimeout(() => {
             const siguientes = { ...gestos };
             delete siguientes[jugadorId];
@@ -834,6 +881,7 @@ const contextoSalaActivo: CanvasRenderingContext2D =
       obtenerDestinoSalaDesdeEvento(
         evento,
         canvasSala,
+        estadoSalaActual.salaId,
       );
 
     const minijuegoAntes =

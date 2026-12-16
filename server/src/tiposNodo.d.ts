@@ -23,7 +23,7 @@ declare module "node:http" {
     estado: number,
     encabezados?: Record<string, string>,
   ): void;
-  end(cuerpo?: string): void;
+  end(cuerpo?: string | Uint8Array): void;
 }
 
   // Canal que queda abierto cuando el jugador pasa de HTTP al socket de la sala.

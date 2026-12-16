@@ -651,6 +651,19 @@ if (
     }
 
     if (pedido.method === "GET") {
+      // Ruta cerrada para no convertir las imágenes del campus en acceso arbitrario al disco.
+      if (ruta === "/client/assets/mobiliario.png" || ruta === "/client/assets/sueloTerrazo.png") {
+        try {
+          const archivo = ruta === "/client/assets/mobiliario.png" ? "mobiliario.png" : "sueloTerrazo.png";
+          const bytes = readFileSync(new URL(`../../../client/assets/${archivo}`, import.meta.url));
+          respuesta.writeHead(200, { "content-type": "image/png", "cache-control": "public, max-age=86400" });
+          respuesta.end(bytes);
+        } catch {
+          respuesta.writeHead(404);
+          respuesta.end();
+        }
+        return;
+      }
       if (ruta === "/favicon.ico") {
         respuesta.writeHead(204);
         respuesta.end();

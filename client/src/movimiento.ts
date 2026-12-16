@@ -3,6 +3,75 @@ import type { Punto } from "../../shared/src/movimiento.js";
 import { textoAMensaje } from "../../shared/src/mensaje.js";
 export { siguientePaso } from "../../shared/src/movimiento.js";
 
+// Guarda únicamente información visual de un estudiante remoto, sin modificar su posición en red.
+export interface AnimacionRemota {
+  readonly direccion: Punto;
+  readonly ultimoMovimiento: number;
+}
+
+// Margen visual para tolerar retrasos entre mensajes de movimiento enviados cada 50 ms.
+const margenMovimientoMs = 350;
+
+// Matriz compartida por el lienzo y los clics; su encuadre mantiene los extremos dentro de 960 × 540.
+export const proyeccionSala = { a: 0.82, b: 0.123, c: -0.205, d: 0.615, x: 115, y: 30 } as const;
+
+// La Casa se ensancha sobre el lienzo sin cambiar las coordenadas compartidas por la red.
+export const escalaCasa = { horizontal: 1.3, desplazamientoX: -120 } as const;
+
+// Extiende la separación horizontal entre los espacios conservando su disposición.
+export function ampliarPuntoCasa(punto: Punto): Punto {
+  return { x: punto.x * escalaCasa.horizontal + escalaCasa.desplazamientoX, y: punto.y };
+}
+
+// Traduce un clic de la Casa ampliada a la geometría que comprueban movimiento y servidor.
+export function reducirPuntoCasa(punto: Punto): Punto {
+  return { x: (punto.x - escalaCasa.desplazamientoX) / escalaCasa.horizontal, y: punto.y };
+}
+
+// Proyecta las coordenadas de Comunicación Social a una vista inclinada, manteniendo el suelo lógico.
+export function proyectarPuntoSala(punto: Punto): Punto {
+  const matriz = proyeccionSala;
+  return { x: matriz.a * punto.x + matriz.c * punto.y + matriz.x, y: matriz.b * punto.x + matriz.d * punto.y + matriz.y };
+}
+
+// Deshace la proyección para que los clics lleguen a las reglas existentes de movimiento.
+export function desproyectarPuntoSala(punto: Punto): Punto {
+  const matriz = proyeccionSala;
+  const x = punto.x - matriz.x;
+  const y = punto.y - matriz.y;
+  const determinante = matriz.a * matriz.d - matriz.b * matriz.c;
+  return { x: (matriz.d * x - matriz.c * y) / determinante, y: (matriz.a * y - matriz.b * x) / determinante };
+}
+
+// Conserva la última orientación y olvida a quienes ya no están en la sala.
+export function actualizarAnimacionesRemotas(
+  anteriores: Readonly<Record<string, Punto>>,
+  actuales: Readonly<Record<string, Punto>>,
+  animaciones: Readonly<Record<string, AnimacionRemota>>,
+  instante: number,
+): Readonly<Record<string, AnimacionRemota>> {
+  const resultado: Record<string, AnimacionRemota> = {};
+  for (const [jugadorId, posicion] of Object.entries(actuales)) {
+    const anterior = anteriores[jugadorId];
+    const existente = animaciones[jugadorId];
+    if (anterior !== undefined && (posicion.x !== anterior.x || posicion.y !== anterior.y)) {
+      resultado[jugadorId] = {
+        direccion: { x: posicion.x - anterior.x, y: posicion.y - anterior.y },
+        ultimoMovimiento: instante,
+      };
+    } else {
+      resultado[jugadorId] = existente ?? { direccion: { x: 0, y: 1 }, ultimoMovimiento: Number.NEGATIVE_INFINITY };
+    }
+  }
+  return resultado;
+}
+
+// Transcurrido el margen entre mensajes, detiene los pies sin perder la orientación.
+export function pasoRemoto(animacion: AnimacionRemota | undefined, instante: number): number {
+  if (animacion === undefined || instante - animacion.ultimoMovimiento > margenMovimientoMs || instante < animacion.ultimoMovimiento) return 0;
+  return Math.sin(instante / 100) * 3;
+}
+
 // Convierte un clic visible en destino interior, limitado al lienzo de cualquiera de las salas.
 export function destinoDesdeClic(clientX: number, clientY: number, rectangulo: DOMRect): Punto {
   if (rectangulo.width <= 0 || rectangulo.height <= 0 || ![clientX, clientY, rectangulo.left, rectangulo.top, rectangulo.width, rectangulo.height].every(Number.isFinite)) {
