@@ -31,7 +31,7 @@
     .bienvenida { color: #14758a; font-size: .75rem; font-weight: 900; letter-spacing: .12em; text-transform: uppercase; }
     #panelAcceso h2 { font-size: clamp(1.65rem, 4vw, 2.35rem); margin-bottom: .5rem; }
     .introduccion { color: #557481; line-height: 1.5; }
-    .formulariosAcceso { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; margin-top: 1.5rem; }
+    .formulariosAcceso { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; margin-top: 1.5rem; }
     .formulariosAcceso form { display: grid; gap: .55rem; align-content: start; padding: 1.2rem; background: #edf7f5; border-radius: 15px; }
     .formulariosAcceso form h3 { margin-bottom: .25rem; }
     .formulariosAcceso button { margin-top: .5rem; }
@@ -201,7 +201,7 @@
       <h2>Tu aventura comienza aquí</h2>
       <p class="introduccion">Inicia sesión o crea tu cuenta para explorar el campus, conocer sus espacios y participar en actividades.</p>
       <div class="formulariosAcceso">
-        <form id="formRegistro">
+        <form id="formRegistro" hidden>
           <h3>Registro</h3>
 
           <label for="registroNombre">
@@ -229,6 +229,7 @@
           <button type="submit">
             Crear cuenta
           </button>
+          <p>¿Ya tienes cuenta? <button id="mostrarSesion" type="button">Inicia sesión</button></p>
         </form>
 
         <form id="formSesion">
@@ -259,6 +260,7 @@
           <button type="submit">
             Iniciar sesión
           </button>
+          <p>¿No tienes cuenta? <button id="mostrarRegistro" type="button">Regístrate</button></p>
         </form>
       </div>
       <p id="estadoAcceso" aria-live="polite"></p>

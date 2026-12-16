@@ -68,7 +68,7 @@ function limpiarClave(
 
 /**
  * Inicializa los formularios de registro e inicio de sesión y conserva
- * en memoria la ficha emitida por el servidor durante esta ejecución.
+ * conserva la ficha para recuperar la sesión tras recargar la página.
  */
 export function iniciarInterfazAcceso(
   alCambiarSesion: AlCambiarSesion,
@@ -101,6 +101,34 @@ export function iniciarInterfazAcceso(
     obtenerElemento<HTMLElement>("#usuarioActual");
 
   let sesionActual: SesionCliente | null = null;
+  const claveSesion = "campusSesion";
+
+  // El almacenamiento puede estar bloqueado y no debe impedir el acceso normal.
+  function recuperarSesion(): SesionCliente | null {
+    try {
+      const valor: unknown = JSON.parse(localStorage.getItem(claveSesion) ?? "null");
+      if (valor === null || typeof valor !== "object") return null;
+      const datos = valor as Record<string, unknown>;
+      if (!Number.isSafeInteger(datos.usuarioId) || (datos.usuarioId as number) <= 0 ||
+          typeof datos.nombre !== "string" || datos.nombre.trim() === "" ||
+          typeof datos.ficha !== "string" || datos.ficha === "" ||
+          !(datos.venceEn === null || (typeof datos.venceEn === "number" && Number.isFinite(datos.venceEn)))) return null;
+      const sesion = datos as unknown as SesionCliente;
+      return sesionDisponible(sesion) ? sesion : null;
+    } catch {
+      return null;
+    }
+  }
+
+  // Evita que una ficha vencida o revocada reaparezca después de cerrar sesión.
+  function guardarSesion(sesion: SesionCliente | null): void {
+    try {
+      if (sesion === null) localStorage.removeItem(claveSesion);
+      else localStorage.setItem(claveSesion, JSON.stringify(sesion));
+    } catch {
+      // El navegador puede rechazar el almacenamiento sin afectar la sesión actual.
+    }
+  }
 
   /**
    * Cambia la sesión visible y comunica el nuevo estado a la aplicación.
@@ -109,6 +137,7 @@ export function iniciarInterfazAcceso(
     sesion: SesionCliente | null,
   ): void {
     sesionActual = sesion;
+    guardarSesion(sesion);
 
     if (sesion === null) {
       usuarioActual.textContent = "Sin sesión iniciada.";
@@ -210,7 +239,21 @@ export function iniciarInterfazAcceso(
     },
   );
 
-  establecerSesion(null);
+  document.querySelector<HTMLButtonElement>("#mostrarRegistro")!.addEventListener("click", () => {
+    formularioSesion.hidden = true;
+    formularioRegistro.hidden = false;
+    estadoAcceso.textContent = "";
+    registroNombre.focus();
+  });
+  document.querySelector<HTMLButtonElement>("#mostrarSesion")!.addEventListener("click", () => {
+    formularioRegistro.hidden = true;
+    formularioSesion.hidden = false;
+    estadoAcceso.textContent = "";
+    sesionNombre.focus();
+  });
+  const sesionGuardada = recuperarSesion();
+  // El llamador termina de crear el control antes de recibir la sesión recuperada.
+  queueMicrotask(() => establecerSesion(sesionGuardada));
 
   return {
     /**
