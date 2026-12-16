@@ -152,12 +152,12 @@ const npcsComunicacionSocial: readonly NpcSala[] = [
 ];
 
 /**
-- Guía de la Casa del Estudiante, junto a la barra y fuera del punto de aparición.
+- Guía de la Casa del Estudiante, dentro de la cantina y fuera del punto de aparición.
  */
 const npcCasaEstudiante: NpcSala = {
   id: guiaCasaEstudiante.id,
   nombre: guiaCasaEstudiante.nombre,
-  posicion: { x: 220, y: 118 },
+  posicion: { x: 191, y: 470 },
   dialogos: guiaCasaEstudiante.dialogos,
   indiceDialogo: 0,
   dialogoVisible: false,
@@ -168,14 +168,14 @@ const npcCasaEstudiante: NpcSala = {
 /**
  * Habitante del cafetín: orienta sobre el consumo responsable sin abrir el reto.
  */
-const npcMesasCafetin: NpcSala = {
+const npcPlantaCasa: NpcSala = {
   id: "npc-sofia",
   nombre: "Sofía",
-  posicion: { x: 540, y: 440 },
+  posicion: { x: 420, y: 120 },
   dialogos: [
     "Soy Sofía. Sirve solo la comida que vas a consumir.",
     "Separa los residuos y reutiliza tu botella cuando puedas.",
-    "Mateo, junto a la barra, te guía en el reto de la bandeja.",
+    "Mateo, junto a la cantina, te guía en el reto de la bandeja.",
   ],
   indiceDialogo: 0,
   dialogoVisible: false,
@@ -184,11 +184,11 @@ const npcMesasCafetin: NpcSala = {
 };
 
 /**
- * Habitantes de la Casa del Estudiante: el guía y quien orienta en las mesas.
+ * Habitantes de la Casa del Estudiante: el guía en la cantina y Sofía en la planta baja.
  */
 const npcsCasaEstudiante: readonly NpcSala[] = [
   npcCasaEstudiante,
-  npcMesasCafetin,
+  npcPlantaCasa,
 ];
 
 /**

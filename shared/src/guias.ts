@@ -73,7 +73,7 @@ export const guiaCasaEstudiante: GuiaSala = {
   minijuegoId: "bandejaSinDesperdicio",
   dialogos: [
     "Hola, estás en la Casa del Estudiante. Puedes seguir caminando libremente.",
-    "Junto a la barra está el reto de consumo responsable, sin desperdiciar.",
+    "Junto a la cantina está el reto de consumo responsable, sin desperdiciar.",
     "Otro clic sobre mí abre el minijuego de la bandeja.",
   ],
   indiceApertura: 2,

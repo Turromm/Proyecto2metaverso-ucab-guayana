@@ -19,7 +19,7 @@ test("publica las medidas de las dos salas y sus rincones", () => {
   );
   equal(
     escenaCasaEstudiante.zonas.map((zona) => zona.nombre).join(","),
-    "Barra,Mesas,Fila",
+    "NO,Planta baja,Baños,Planta baja,Rampa,Plataforma,Escaleras,Entrada 1,Cantina,Banesco,Entrada 2,Entrada 3,Entrada 4",
   );
   equal(escenaComunicacionSocial.ancho, anchoSala);
   equal(escenaCasaEstudiante.alto, altoSala);
