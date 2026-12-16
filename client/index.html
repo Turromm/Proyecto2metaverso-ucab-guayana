@@ -329,12 +329,27 @@
     .navegacionPreguntas button { padding: .55rem .8rem; }
     #formMinijuegoComunicacion > button, #formMinijuegoCasaEstudiante > button { margin-top: .7rem; }
     @media (max-width: 600px) { #alternarBarra { padding: .35rem .55rem; font-size: .72rem; } }
+
+    /* La fotografía y el logotipo enlazan a las fuentes institucionales originales. */
+    .logoUniversidad { display: block; flex: 0 0 auto; width: clamp(130px, 16vw, 190px); height: auto; max-height: 34px; object-fit: contain; object-position: left center; }
+    .nombreMarca { padding-left: .9rem; border-left: 1px solid #ffffff55; }
+    .nombreMarca small { color: #efcc80; }
+    #panelAcceso { min-height: 560px; }
+    .portadaCampus { isolation: isolate; background: #1c6370; }
+    .fotoCampus { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center; }
+    .veloCampus { position: absolute; inset: 0; background: linear-gradient(180deg, #0b354d22 15%, #103e49ae 60%, #0a3344ec 100%); }
+    .textoPortada { position: absolute; z-index: 1; left: clamp(1.5rem, 4vw, 3rem); right: 2rem; bottom: 4rem; color: white; }
+    .textoPortada span { color: #ffdb8c; font-size: .7rem; font-weight: 900; letter-spacing: .14em; }
+    .textoPortada strong { display: block; margin-top: .7rem; font-size: clamp(2.3rem, 4vw, 3.8rem); line-height: 1.02; letter-spacing: -.04em; }
+    .textoPortada p { max-width: 28ch; margin: .8rem 0 0; color: #eaf5ee; line-height: 1.5; }
+    .creditoFoto { position: absolute; z-index: 1; right: 1rem; bottom: .8rem; color: #fff; font-size: .68rem; text-decoration: underline; text-underline-offset: .15em; }
+    @media (max-width: 700px) { .logoUniversidad { width: 125px; } .nombreMarca { padding-left: .6rem; } #panelAcceso { min-height: 0; } .portadaCampus { min-height: 250px; } .textoPortada { bottom: 2.5rem; } .textoPortada strong { font-size: 2rem; } .textoPortada p { font-size: .8rem; } }
   </style>
 </head>
 
 <body>
   <header class="cabecera" id="cabeceraPrincipal">
-    <span class="marca" aria-hidden="true"><svg viewBox="0 0 48 48" fill="none"><path d="M8 12 24 5l16 7v12c0 9-6 15-16 19C14 39 8 33 8 24V12Z" fill="#F7C66F"/><path d="M12 15 24 10l12 5v9c0 7-4 11-12 15-8-4-12-8-12-15v-9Z" fill="#164F69"/><path d="M17 18v7c0 4 3 6 7 6s7-2 7-6v-7h-4v7c0 2-1 3-3 3s-3-1-3-3v-7h-4Z" fill="#FFF8E7"/><path d="M20 15h8" stroke="#F7C66F" stroke-width="2" stroke-linecap="round"/></svg></span>
+    <img class="logoUniversidad" src="https://www.ucab.edu.ve/wp-content/uploads/2019/07/Logo_UCAB_blanco_1.png" alt="Universidad Católica Andrés Bello">
     <div class="nombreMarca"><small>UCAB Guayana</small><h1>Campus virtual</h1></div>
     <nav class="menuCampus" aria-label="Herramientas del campus">
       <button type="button" popovertarget="menuDestinos" class="soloMapa">Destinos</button>
@@ -395,13 +410,11 @@
   <main>
 
     <section id="panelAcceso">
-      <div class="portadaCampus" aria-hidden="true">
-        <div class="solCampus"></div><div class="nube nubeUno"></div><div class="nube nubeDos"></div>
-        <div class="edificio edificioUno"><span></span><span></span><span></span></div>
-        <div class="edificio edificioDos"><span></span><span></span><span></span></div>
-        <div class="arbol arbolUno"></div><div class="arbol arbolDos"></div>
-        <div class="sueloCampus"></div><div class="rotuloCampus">UCAB <small>GUAYANA</small></div>
-        <div class="selloPortada">Un campus, muchas historias <span>✦</span></div>
+      <div class="portadaCampus">
+        <img class="fotoCampus" src="https://elucabista.com/wp-content/uploads/2022/04/2006-10-Ucab-Guayana-Campus-Anfiteatro-Casa-del-Estudiante-1.jpg" alt="Vista del anfiteatro y la Casa del Estudiante en UCAB Guayana">
+        <div class="veloCampus" aria-hidden="true"></div>
+        <div class="textoPortada"><span>UN LUGAR PARA ENCONTRARNOS</span><strong>Tu campus,<br>más cerca.</strong><p>Explora UCAB Guayana y descubre todo lo que puedes vivir aquí.</p></div>
+        <a class="creditoFoto" href="https://elucabista.com/2022/04/07/ucab-guayana-mas-que-un-campus/" target="_blank" rel="noopener noreferrer">Foto: Comunicaciones UCAB Guayana ↗</a>
       </div>
       <div class="contenidoAcceso">
       <p class="bienvenida">✦ Tu espacio para conectar</p>
