@@ -285,6 +285,8 @@ function obtenerElemento<
  */
 export function iniciarAplicacion():
   void {
+  const panelAcceso = obtenerElemento<HTMLElement>("#panelAcceso");
+  const mundoCampus = obtenerElemento<HTMLElement>("#mundoCampus");
   const vistaMapa =
     obtenerElemento<HTMLElement>(
       "#vistaMapa",
@@ -787,6 +789,8 @@ const contextoSalaActivo: CanvasRenderingContext2D =
   controlAcceso =
     iniciarInterfazAcceso(
       (sesion) => {
+        panelAcceso.hidden = sesion !== null;
+        mundoCampus.hidden = sesion === null;
         actualizarSesionInventario(sesion);
         if (
           sesion === null &&

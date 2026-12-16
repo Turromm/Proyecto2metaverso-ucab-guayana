@@ -7,16 +7,70 @@
     content="width=device-width, initial-scale=1.0"
   >
   <title>Metaverso UCAB Guayana</title>
+  <style>
+    :root { color-scheme: light; font-family: "Trebuchet MS", Verdana, sans-serif; color: #193b52; background: #d8eef0; }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; min-height: 100vh; background: radial-gradient(circle at 12% 8%, #f6d88b 0 5%, transparent 5.2%), linear-gradient(155deg, #bfe6ed, #e6f3e9 65%, #d0e8d2); }
+    button, input, select { font: inherit; }
+    button { cursor: pointer; border: 0; border-radius: 12px; padding: .7rem 1rem; font-weight: 700; color: white; background: #176f92; box-shadow: 0 3px 0 #11526b; }
+    button:hover { background: #125f7d; }
+    button:disabled { cursor: default; opacity: .55; box-shadow: none; }
+    :focus-visible { outline: 3px solid #edaa34; outline-offset: 3px; }
+    input, select { width: 100%; min-width: 0; border: 1px solid #a8c7ce; border-radius: 9px; background: white; padding: .65rem; color: #193b52; }
+    label { font-weight: 700; font-size: .88rem; }
+    h1, h2, h3, p { margin-top: 0; }
+    h1 { margin: 0; font-size: clamp(1.3rem, 3vw, 1.8rem); letter-spacing: -.035em; }
+    h2 { font-size: 1.2rem; } h3 { font-size: 1rem; }
+    .cabecera { display: flex; align-items: center; gap: .8rem; max-width: 1300px; margin: auto; padding: 1rem 1.25rem; }
+    .marca { display: grid; place-items: center; flex: 0 0 44px; height: 44px; border-radius: 14px; color: #fff; background: #146b89; font-weight: 900; box-shadow: 0 4px 0 #0c526e; }
+    .cabecera small { display: block; color: #517584; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; font-size: .66rem; }
+    main { max-width: 1300px; margin: auto; padding: 0 1.25rem 2rem; }
+    #panelAcceso, #panelInventario, .escenario { background: #fffef9; border: 1px solid #c9e0df; border-radius: 20px; box-shadow: 0 9px 25px #2d64701a; }
+    #panelAcceso { max-width: 800px; margin: clamp(1rem, 6vh, 5rem) auto; padding: clamp(1.3rem, 4vw, 2.4rem); }
+    .bienvenida { color: #14758a; font-size: .75rem; font-weight: 900; letter-spacing: .12em; text-transform: uppercase; }
+    #panelAcceso h2 { font-size: clamp(1.65rem, 4vw, 2.35rem); margin-bottom: .5rem; }
+    .introduccion { color: #557481; line-height: 1.5; }
+    .formulariosAcceso { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; margin-top: 1.5rem; }
+    .formulariosAcceso form { display: grid; gap: .55rem; align-content: start; padding: 1.2rem; background: #edf7f5; border-radius: 15px; }
+    .formulariosAcceso form h3 { margin-bottom: .25rem; }
+    .formulariosAcceso button { margin-top: .5rem; }
+    #usuarioActual { font-weight: 700; }
+    #estadoAcceso:empty, #estadoInventario:empty { display: none; }
+    .mundo { display: grid; grid-template-columns: minmax(0, 1fr) 290px; gap: 1rem; align-items: start; }
+    .escenario { padding: 1rem; min-width: 0; }
+    .escenario h2 { margin: .1rem 0 .35rem; }
+    .escenario > p { color: #53717d; font-size: .9rem; }
+    .escenario canvas { display: block; width: 100% !important; height: auto; border: 0 !important; border-radius: 12px; background: #e7f3ed; }
+    .lateral { display: grid; gap: 1rem; }
+    #panelInventario { padding: 1rem; }
+    #panelInventario summary, .cuenta summary { cursor: pointer; font-weight: 800; color: #155d77; }
+    #panelInventario form { display: grid; gap: .5rem; }
+    #panelInventario fieldset { border: 1px solid #c9e0df; border-radius: 12px; padding: .5rem; }
+    #panelInventario input[type=radio] { width: auto; }
+    #panelInventario button { margin-top: .6rem; }
+    #panelInventario p, #panelInventario li { font-size: .88rem; line-height: 1.4; }
+    .cuenta { padding: 1rem; background: #e6f5f3; border: 1px solid #c9e0df; border-radius: 16px; }
+    .cuenta p { margin: .75rem 0; font-size: .9rem; }
+    .pista { color: #4f737e; font-size: .85rem; line-height: 1.5; padding: .2rem .4rem; }
+    #formChat { display: flex; align-items: end; gap: .5rem; padding: .8rem; background: #e6f5f3; border-radius: 12px; flex-wrap: wrap; }
+    #formChat label { flex-basis: 100%; } #formChat input { flex: 1 1 180px; }
+    #emotesSala { display: flex; flex-wrap: wrap; gap: .5rem; margin: .75rem 0; }
+    #emotesSala button, #volverMapa, #actualizarInventario, #cerrarSesion { color: #175b72; background: #d8edf0; box-shadow: none; }
+    #minijuegoComunicacion, #minijuegoCasaEstudiante { margin: 1rem 0; padding: 1rem; border-radius: 14px; background: #f1f7ee; }
+    @media (max-width: 760px) { .mundo { grid-template-columns: 1fr; } .lateral { grid-row: 2; } .formulariosAcceso { grid-template-columns: 1fr; } main { padding-inline: .75rem; } .cabecera { padding-inline: .9rem; } }
+  </style>
 </head>
 
 <body>
+  <header class="cabecera"><span class="marca" aria-hidden="true">U</span><div><small>Tu campus virtual</small><h1>Metaverso UCAB Guayana</h1></div></header>
   <main>
-    <h1>Metaverso UCAB Guayana</h1>
 
     <section id="panelAcceso">
-      <h2>Acceso</h2>
-
-      <div>
+      <p class="bienvenida">Bienvenido al campus</p>
+      <h2>Tu aventura comienza aquí</h2>
+      <p class="introduccion">Inicia sesión o crea tu cuenta para explorar el campus, conocer sus espacios y participar en actividades.</p>
+      <div class="formulariosAcceso">
         <form id="formRegistro">
           <h3>Registro</h3>
 
@@ -77,15 +131,62 @@
           </button>
         </form>
       </div>
+      <p id="estadoAcceso" aria-live="polite"></p>
+    </section>
 
+    <div id="mundoCampus" class="mundo" hidden>
+      <div class="escenario">
+      <section id="vistaMapa">
+        <h2>Explora el campus</h2>
+        <p>Elige un lugar del mapa para comenzar tu recorrido.</p>
+        <canvas id="mapaCampus" width="960" height="640"></canvas>
+        <p id="estadoSeleccion" aria-live="polite">Selecciona una zona del campus.</p>
+      </section>
+
+      <section id="vistaSala" hidden>
+        <h2 id="tituloSala">Sala</h2>
+        <canvas id="salaCampus" width="960" height="540"></canvas>
+        <p id="estadoSala" aria-live="polite">Selecciona un punto para mover el avatar.</p>
+        <form id="formChat">
+          <label for="textoChat">Mensaje para la sala</label>
+          <input id="textoChat" name="texto" type="text" maxlength="200" autocomplete="off" required>
+          <button type="submit">Enviar</button>
+        </form>
+        <div id="emotesSala">
+          <button id="emoteSaludar" type="button" data-gesto="saludar">Saludar</button>
+          <button id="emoteBailar" type="button" data-gesto="bailar">Bailar</button>
+          <button id="emoteSentarse" type="button" data-gesto="sentarse">Sentarse</button>
+        </div>
+      <section id="minijuegoComunicacion" hidden aria-labelledby="tituloMinijuegoComunicacion">
+        <h3 id="tituloMinijuegoComunicacion">Contrasta la noticia · ODS 16</h3>
+        <p>Investiga una noticia con información confiable y transparencia.</p>
+        <form id="formMinijuegoComunicacion">
+          <div id="preguntasComunicacion"></div>
+          <button type="submit">Comprobar respuestas</button>
+        </form>
+        <p id="resultadoComunicacion" role="status" aria-live="polite"></p>
+      </section>
+
+      <section id="minijuegoCasaEstudiante" hidden aria-labelledby="tituloMinijuegoCasaEstudiante">
+        <h3 id="tituloMinijuegoCasaEstudiante">Bandeja sin desperdicio · ODS 12</h3>
+        <p>Toma cinco decisiones de consumo responsable para reducir el desperdicio en el cafetín.</p>
+        <form id="formMinijuegoCasaEstudiante">
+          <div id="preguntasCasaEstudiante"></div>
+          <button type="submit">Comprobar decisiones</button>
+        </form>
+        <p id="resultadoCasaEstudiante" role="status" aria-live="polite"></p>
+      </section>
+
+
+        <button id="volverMapa" type="button">Volver al mapa</button>
+      </section>
+      </div>
+      <aside class="lateral" aria-label="Tu espacio">
+      <details class="cuenta">
+        <summary>Mi cuenta</summary>
       <p id="usuarioActual">
         Sin sesión iniciada.
       </p>
-
-      <p
-        id="estadoAcceso"
-        aria-live="polite"
-      ></p>
 
       <button
         id="cerrarSesion"
@@ -94,12 +195,9 @@
       >
         Cerrar sesión
       </button>
-    </section>
-
-    <hr>
-
+      </details>
     <section id="panelInventario" hidden aria-labelledby="tituloInventario">
-      <h2 id="tituloInventario">Inventario</h2>
+      <details><summary id="tituloInventario">Mi inventario y apariencia</summary>
       <p id="estadoInventario" aria-live="polite"></p>
       <div id="datosInventario" hidden>
         <p>Monedas: <strong id="monedasInventario"></strong></p>
@@ -121,99 +219,12 @@
         <button type="submit">Guardar apariencia</button>
       </form>
       <button id="actualizarInventario" type="button">Actualizar inventario</button>
+      </details>
     </section>
 
-    <section id="vistaMapa">
-      <h2>Campus</h2>
-
-      <p>
-        Selecciona una zona del campus.
-      </p>
-
-      <canvas
-        id="mapaCampus"
-        width="960"
-        height="640"
-        style="
-          width: min(96vw, 960px);
-          height: auto;
-          border: 1px solid #30465a;
-        "
-      ></canvas>
-
-      <p
-        id="estadoSeleccion"
-        aria-live="polite"
-      >
-        Ninguna sala seleccionada.
-      </p>
-    </section>
-
-    <section
-      id="vistaSala"
-      hidden
-    >
-      <h2 id="tituloSala">
-        Sala
-      </h2>
-
-      <canvas
-        id="salaCampus"
-        width="960"
-        height="540"
-        style="
-          width: min(96vw, 960px);
-          height: auto;
-          border: 1px solid #30465a;
-        "
-      ></canvas>
-
-      <p
-        id="estadoSala"
-        aria-live="polite"
-      >
-        Selecciona un punto para mover el avatar.
-      </p>
-
-      <form id="formChat">
-        <label for="textoChat">Mensaje para la sala</label>
-        <input id="textoChat" name="texto" type="text" maxlength="200" autocomplete="off" required>
-        <button type="submit">Enviar</button>
-      </form>
-
-      <div id="emotesSala">
-        <button id="emoteSaludar" type="button" data-gesto="saludar">Saludar</button>
-        <button id="emoteBailar" type="button" data-gesto="bailar">Bailar</button>
-        <button id="emoteSentarse" type="button" data-gesto="sentarse">Sentarse</button>
-      </div>
-
-      <section id="minijuegoComunicacion" hidden aria-labelledby="tituloMinijuegoComunicacion">
-        <h3 id="tituloMinijuegoComunicacion">Contrasta la noticia · ODS 16</h3>
-        <p>Investiga una noticia con información confiable y transparencia.</p>
-        <form id="formMinijuegoComunicacion">
-          <div id="preguntasComunicacion"></div>
-          <button type="submit">Comprobar respuestas</button>
-        </form>
-        <p id="resultadoComunicacion" role="status" aria-live="polite"></p>
-      </section>
-
-      <section id="minijuegoCasaEstudiante" hidden aria-labelledby="tituloMinijuegoCasaEstudiante">
-        <h3 id="tituloMinijuegoCasaEstudiante">Bandeja sin desperdicio · ODS 12</h3>
-        <p>Toma cinco decisiones de consumo responsable para reducir el desperdicio en el cafetín.</p>
-        <form id="formMinijuegoCasaEstudiante">
-          <div id="preguntasCasaEstudiante"></div>
-          <button type="submit">Comprobar decisiones</button>
-        </form>
-        <p id="resultadoCasaEstudiante" role="status" aria-live="polite"></p>
-      </section>
-
-      <button
-        id="volverMapa"
-        type="button"
-      >
-        Volver al mapa
-      </button>
-    </section>
+      <p class="pista">Explora Comunicación Social y la Casa del Estudiante. Los demás espacios están en construcción.</p>
+      </aside>
+    </div>
   </main>
 
   <script
