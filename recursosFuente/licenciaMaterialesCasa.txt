@@ -1,0 +1,21 @@
+CC0 1.0 Universal (CC0 1.0) Public Domain Dedication y Arte Propio del Proyecto
+
+1. Mapas base CC0 1.0 publicados por ambientCG (https://creativecommons.org/publicdomain/zero/1.0/legalcode):
+- client/assets/terrazoGris.jpg ← Terrazzo014_1K-JPG_Color.jpg (https://ambientcg.com/view?id=Terrazzo014)
+- client/assets/ladrillo.jpg ← Bricks059_1K-JPG_Color.jpg (https://ambientcg.com/view?id=Bricks059)
+- client/assets/concreto.jpg, concreto3d.jpg ← Concrete034_1K-JPG_Color.jpg (https://ambientcg.com/view?id=Concrete034)
+- client/assets/cesped.jpg ← Grass004_1K-JPG_Color.jpg (https://ambientcg.com/view?id=Grass004)
+- client/assets/tela.jpg ← Fabric027_1K-JPG_Color.jpg (https://ambientcg.com/view?id=Fabric027)
+- client/assets/madera.jpg, listones.jpg ← Wood textures CC0 ambientCG.
+
+2. Texturas seamless estilizadas 3D y fachadas/sprites 3/4 creados específicamente para el recinto
+   Casa del Estudiante del Metaverso UCAB Guayana (uso libre dentro del proyecto académico):
+- client/assets/terrazo3d.jpg y terrazoOscuro3d.jpg (paños de terrazo pulido claro y medio)
+- client/assets/ladrillo3d.jpg (ladrillo de arcilla visto UCAB)
+- client/assets/celosia3d.jpg (celosía de bloques cuadrados calados de arcilla)
+- client/assets/cesped3d.jpg (césped exterior estilizado 3D)
+- client/assets/listones3d.jpg (revestimiento de listones horizontales de madera)
+- client/assets/fachadaGraciel3d.jpg (fachada 3D de Graciel Café / Cantina CDE con toldo, vitrinas y pizarra de tiza)
+- client/assets/fachadaBanesco3d.jpg (fachada 3D de agencia Banesco con puertas de vidrio y celosía superior)
+- client/assets/fachadaQuiosco3d.jpg (fachada 3D del quiosco lateral de listones de madera y pizarra de tiza)
+- client/assets/objetosCasa3d.png (atlas PNG transparente con mesa de picnic amarilla UCAB, vitrina pastelera de madera y vidrio, papelero cilíndrico gris con tapa negra y matera de terracota con plantas)

@@ -1,8 +1,9 @@
 import { equal, ok } from "node:assert/strict";
 import { test } from "node:test";
 import {
-  esPuntoTransitableCasaEstudiante,
-  plantaCasaEstudiante,
+  esPuntoTransitableCasaAmpliada,
+  factorMundoCasa,
+  plantaCasaAmpliada,
   puntoEnPoligonoSala,
 } from "../../shared/src/dimensionesSalas.js";
 import { decisionesPorRonda, evaluarRonda, type Decision, type RondaDecisiones } from "../../shared/src/motorDecisiones.js";
@@ -247,7 +248,7 @@ test("los NPC no guías cambian de sitio, dicen frases al azar y siguen transita
     equal(guiaDe(actual).posicion.x, guiaAntes.x);
     equal(guiaDe(actual).posicion.y, guiaAntes.y);
     if (sala === "casaEstudiante" && despues !== undefined) {
-      ok(esPuntoTransitableCasaEstudiante(despues.posicion));
+      ok(esPuntoTransitableCasaAmpliada(despues.posicion));
     }
   }
 });
@@ -255,16 +256,16 @@ test("los NPC no guías cambian de sitio, dicen frases al azar y siguen transita
 test("casa del estudiante ubica a los NPC en zonas reales e impide caminar por el área morada NO", () => {
   const inicial = crearEstadoSalaLocal("casaEstudiante");
   for (const npc of inicial.npcs) {
-    ok(esPuntoTransitableCasaEstudiante(npc.posicion));
-    equal(puntoEnPoligonoSala(plantaCasaEstudiante.areaNo, npc.posicion), false);
+    ok(esPuntoTransitableCasaAmpliada(npc.posicion));
+    equal(puntoEnPoligonoSala(plantaCasaAmpliada.areaNo, npc.posicion), false);
   }
 
   // Un clic dentro del área morada NO se detiene en el límite interior sin invadirla en ningún paso.
-  let haciaNo = establecerDestinoSala(inicial, { x: 220, y: 220 });
-  for (let paso = 0; paso < 120 && !avatarEnDestino(haciaNo); paso += 1) {
+  let haciaNo = establecerDestinoSala(inicial, { x: 220 * factorMundoCasa, y: 220 * factorMundoCasa });
+  for (let paso = 0; paso < 500 && !avatarEnDestino(haciaNo); paso += 1) {
     haciaNo = avanzarSalaLocal(haciaNo);
-    equal(puntoEnPoligonoSala(plantaCasaEstudiante.areaNo, haciaNo.posicion), false);
-    ok(puntoEnPoligonoSala(plantaCasaEstudiante.contorno, haciaNo.posicion));
+    equal(puntoEnPoligonoSala(plantaCasaAmpliada.areaNo, haciaNo.posicion), false);
+    ok(puntoEnPoligonoSala(plantaCasaAmpliada.contorno, haciaNo.posicion) || esPuntoTransitableCasaAmpliada(haciaNo.posicion));
   }
   equal(avatarEnDestino(haciaNo), true);
 });

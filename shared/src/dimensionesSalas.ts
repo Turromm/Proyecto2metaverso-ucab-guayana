@@ -210,20 +210,24 @@ export const plantaCasaEstudiante: PlantaCasaEstudiante = {
       [592, 410],
     ],
   ],
-  // Recinto convexo interior que excluye el exterior y la franja morada NO.
+  // Recinto interior caminable: llega hasta el pie de Banesco/CDE, cubre las 4 entradas y excluye el área NO.
   poligonoTransitable: [
-    [424, 134],
-    [466, 96],
-    [530, 114],
-    [630, 146],
-    [669, 170],
-    [703, 212],
-    [719, 269],
-    [722, 336],
-    [708, 366],
-    [588, 504],
-    [441, 452],
-    [258, 358],
+    [412, 130],
+    [459, 143],
+    [541, 166],
+    [637, 189],
+    [685, 170],
+    [716, 212],
+    [731, 268],
+    [736, 338],
+    [726, 368],
+    [662, 421],
+    [594, 516],
+    [438, 463],
+    [382, 434],
+    [274, 381],
+    [244, 364],
+    [316, 268],
   ],
 };
 
@@ -374,4 +378,363 @@ export function escenaCabeEnLienzo(escena: EscenaSala): boolean {
     }
   }
   return true;
+}
+
+// El croquis cabe en 960×540. El factor 5 amplía el recinto para las 16 mesas y exteriores sin agrandar el avatar.
+export const factorMundoCasa = 5;
+
+// Exteriores reales de las 4 puertas con solape interior de 5 unidades para cruzar cada umbral sin grietas.
+export const anexosCroquisCasa = {
+  terrazaEntrada1: [
+    [678, 172],
+    [855, 222],
+    [875, 325],
+    [725, 267],
+    [710, 212],
+  ],
+  cespedEntrada1: [
+    [855, 222],
+    [1020, 275],
+    [1030, 420],
+    [875, 325],
+  ],
+  porcheEntrada2: [
+    [720, 362],
+    [960, 448],
+    [910, 575],
+    [654, 416],
+  ],
+  umbralEntrada3: [
+    [248, 358],
+    [170, 470],
+    [285, 508],
+    [328, 398],
+    [280, 375],
+  ],
+  concretoEntrada4: [
+    [322, 398],
+    [285, 508],
+    [404, 545],
+    [388, 428],
+  ],
+  rampaExterior: [
+    [380, 428],
+    [442, 458],
+    [530, 590],
+    [398, 545],
+  ],
+  terrazaBaja: [
+    [170, 470],
+    [404, 545],
+    [470, 700],
+    [200, 730],
+    [60, 590],
+  ],
+  cespedTerraza: [
+    [60, 590],
+    [200, 730],
+    [470, 700],
+    [540, 860],
+    [10, 820],
+  ],
+} as const satisfies Record<string, readonly VerticeSala[]>;
+
+function extremoCroquis(): { x: number; y: number } {
+  let x = anchoSala;
+  let y = altoSala;
+  const poligonos = [plantaCasaEstudiante.contorno, ...Object.values(anexosCroquisCasa)];
+  for (const poligono of poligonos) {
+    for (const vertice of poligono) {
+      if (vertice[0] > x) x = vertice[0];
+      if (vertice[1] > y) y = vertice[1];
+    }
+  }
+  return { x, y };
+}
+
+const extremoMundoCasa = extremoCroquis();
+
+// Margen para que el porche y el césped quepan en el límite que revisa el servidor.
+export const anchoMundoCasa = Math.ceil((extremoMundoCasa.x + 24) * factorMundoCasa);
+export const altoMundoCasa = Math.ceil((extremoMundoCasa.y + 24) * factorMundoCasa);
+
+export type ClaseObstaculoCasa = "mesa" | "columna" | "mostrador" | "mocheta" | "quiosco" | "basurero";
+
+export interface ObstaculoCasa {
+  readonly id: string;
+  readonly clase: ClaseObstaculoCasa;
+  readonly poligono: readonly VerticeSala[];
+}
+
+function cajaCroquis(cx: number, cy: number, hx: number, hy: number): readonly VerticeSala[] {
+  return [
+    [cx - hx, cy - hy],
+    [cx + hx, cy - hy],
+    [cx + hx, cy + hy],
+    [cx - hx, cy + hy],
+  ];
+}
+
+// Huellas en el croquis: 16 mesas de picnic UCAB, 5 columnas, mostrador CDE, vitrina, quiosco de listones, papelero y mochetas.
+export const obstaculosCroquisCasa: readonly ObstaculoCasa[] = [
+  { id: "mesa-banesco-1", clase: "mesa", poligono: cajaCroquis(452, 184, 11, 4.8) },
+  { id: "mesa-banesco-2", clase: "mesa", poligono: cajaCroquis(496, 194, 11, 4.8) },
+  { id: "mesa-oeste-1", clase: "mesa", poligono: cajaCroquis(440, 218, 11, 4.8) },
+  { id: "mesa-norte", clase: "mesa", poligono: cajaCroquis(514, 224, 11.5, 5) },
+  { id: "mesa-referencia", clase: "mesa", poligono: cajaCroquis(558, 220, 11.5, 5) },
+  { id: "mesa-mostrador", clase: "mesa", poligono: cajaCroquis(614, 224, 11.5, 5) },
+  { id: "mesa-centro-1", clase: "mesa", poligono: cajaCroquis(522, 260, 11.5, 5) },
+  { id: "mesa-centro-2", clase: "mesa", poligono: cajaCroquis(576, 282, 11.5, 5) },
+  { id: "mesa-rampa-1", clase: "mesa", poligono: cajaCroquis(582, 314, 11, 4.8) },
+  { id: "mesa-rampa-2", clase: "mesa", poligono: cajaCroquis(482, 262, 11, 4.8) },
+  { id: "mesa-plataforma", clase: "mesa", poligono: cajaCroquis(392, 336, 11, 4.8) },
+  { id: "mesa-jardin-1", clase: "mesa", poligono: cajaCroquis(776, 232, 11.5, 5) },
+  { id: "mesa-jardin-2", clase: "mesa", poligono: cajaCroquis(806, 272, 11.5, 5) },
+  { id: "mesa-terraza-1", clase: "mesa", poligono: cajaCroquis(250, 625, 12, 5) },
+  { id: "mesa-terraza-2", clase: "mesa", poligono: cajaCroquis(340, 655, 12, 5) },
+  { id: "mesa-terraza-3", clase: "mesa", poligono: cajaCroquis(210, 685, 11.5, 4.8) },
+  { id: "columna-banesco", clase: "columna", poligono: cajaCroquis(462, 162, 5.5, 5.5) },
+  { id: "columna-central", clase: "columna", poligono: cajaCroquis(554, 184, 6, 6) },
+  { id: "columna-tv-puerta2", clase: "columna", poligono: cajaCroquis(476, 234, 6, 6) },
+  { id: "columna-tv-puerta1", clase: "columna", poligono: cajaCroquis(642, 256, 6, 6) },
+  { id: "columna-escalera", clase: "columna", poligono: cajaCroquis(424, 344, 5.5, 5.5) },
+  {
+    id: "mostrador-cde",
+    clase: "mostrador",
+    poligono: [
+      [556, 168],
+      [652, 188],
+      [646, 197],
+      [550, 177],
+    ],
+  },
+  {
+    id: "quiosco",
+    clase: "quiosco",
+    poligono: [
+      [560, 184],
+      [582, 189],
+      [579, 198],
+      [557, 193],
+    ],
+  },
+  {
+    id: "quiosco-listones",
+    clase: "quiosco",
+    poligono: [
+      [564, 368],
+      [626, 390],
+      [616, 408],
+      [554, 386],
+    ],
+  },
+  { id: "basurero", clase: "basurero", poligono: cajaCroquis(668, 224, 4.2, 4.2) },
+  { id: "mocheta-norte", clase: "mocheta", poligono: cajaCroquis(862, 434, 13, 10) },
+  { id: "mocheta-sur", clase: "mocheta", poligono: cajaCroquis(748, 488, 15, 10) },
+];
+
+function entreCroquis(desde: VerticeSala, hasta: VerticeSala, avance: number): VerticeSala {
+  return [
+    desde[0] + (hasta[0] - desde[0]) * avance,
+    desde[1] + (hasta[1] - desde[1]) * avance,
+  ];
+}
+
+// Franjas de la rampa vista desde la puerta 3: una banda continua y dos de guiones.
+export const guiasPodotactilesCasa: readonly { solida: boolean; puntos: readonly VerticeSala[] }[] = [
+  0.32, 0.55, 0.74,
+].map((avance, indice) => ({
+  solida: indice === 0,
+  puntos: plantaCasaEstudiante.rampaIzquierda.map((punto, i) => {
+    const otro = plantaCasaEstudiante.rampaDerecha[i];
+    if (otro === undefined) return punto;
+    return entreCroquis(punto, otro, avance);
+  }),
+}));
+
+function escalarVertice(vertice: VerticeSala): VerticeSala {
+  return [vertice[0] * factorMundoCasa, vertice[1] * factorMundoCasa];
+}
+
+function escalarPoligono(poligono: readonly VerticeSala[]): VerticeSala[] {
+  return poligono.map(escalarVertice);
+}
+
+function escalarPlanta(planta: PlantaCasaEstudiante): PlantaCasaEstudiante {
+  return {
+    contorno: escalarPoligono(planta.contorno),
+    areaNo: escalarPoligono(planta.areaNo),
+    anexoSuperior: escalarPoligono(planta.anexoSuperior),
+    banesco: escalarPoligono(planta.banesco),
+    cantina: escalarPoligono(planta.cantina),
+    mostradorCantina: [escalarVertice(planta.mostradorCantina[0]), escalarVertice(planta.mostradorCantina[1])],
+    entrada1: escalarPoligono(planta.entrada1),
+    entrada2: escalarPoligono(planta.entrada2),
+    entrada3: escalarPoligono(planta.entrada3),
+    entrada4: escalarPoligono(planta.entrada4),
+    escaleras: escalarPoligono(planta.escaleras),
+    plataforma: escalarPoligono(planta.plataforma),
+    bordeNivelSuelo: [escalarVertice(planta.bordeNivelSuelo[0]), escalarVertice(planta.bordeNivelSuelo[1])],
+    rampaIzquierda: escalarPoligono(planta.rampaIzquierda),
+    rampaDerecha: escalarPoligono(planta.rampaDerecha),
+    rampaContorno: escalarPoligono(planta.rampaContorno),
+    banos: escalarPoligono(planta.banos),
+    puertaBanos: [escalarVertice(planta.puertaBanos[0]), escalarVertice(planta.puertaBanos[1])],
+    jambasBanos: [
+      [escalarVertice(planta.jambasBanos[0][0]), escalarVertice(planta.jambasBanos[0][1])],
+      [escalarVertice(planta.jambasBanos[1][0]), escalarVertice(planta.jambasBanos[1][1])],
+    ],
+    poligonoTransitable: escalarPoligono(planta.poligonoTransitable),
+  };
+}
+
+export const plantaCasaAmpliada = escalarPlanta(plantaCasaEstudiante);
+
+export const anexosCasaEstudiante = {
+  terrazaEntrada1: escalarPoligono(anexosCroquisCasa.terrazaEntrada1),
+  cespedEntrada1: escalarPoligono(anexosCroquisCasa.cespedEntrada1),
+  porcheEntrada2: escalarPoligono(anexosCroquisCasa.porcheEntrada2),
+  umbralEntrada3: escalarPoligono(anexosCroquisCasa.umbralEntrada3),
+  concretoEntrada4: escalarPoligono(anexosCroquisCasa.concretoEntrada4),
+  rampaExterior: escalarPoligono(anexosCroquisCasa.rampaExterior),
+  terrazaBaja: escalarPoligono(anexosCroquisCasa.terrazaBaja),
+  cespedTerraza: escalarPoligono(anexosCroquisCasa.cespedTerraza),
+} as const;
+
+function poligonosCaminablesCasa(): readonly (readonly VerticeSala[])[] {
+  return [
+    plantaCasaAmpliada.poligonoTransitable,
+    anexosCasaEstudiante.terrazaEntrada1,
+    anexosCasaEstudiante.porcheEntrada2,
+    anexosCasaEstudiante.umbralEntrada3,
+    anexosCasaEstudiante.concretoEntrada4,
+    anexosCasaEstudiante.rampaExterior,
+    anexosCasaEstudiante.terrazaBaja,
+  ];
+}
+
+export function enRecintoCasaAmpliada(punto: Punto): boolean {
+  return poligonosCaminablesCasa().some((poligono) => puntoEnPoligonoSala(poligono, punto));
+}
+
+export function centroObstaculoCasa(id: string): Punto | null {
+  const obstaculo = obstaculosCroquisCasa.find((candidato) => candidato.id === id);
+  if (obstaculo === undefined) return null;
+  let sumaX = 0;
+  let sumaY = 0;
+  for (const [x, y] of obstaculo.poligono) {
+    sumaX += x;
+    sumaY += y;
+  }
+  return {
+    x: (sumaX / obstaculo.poligono.length) * factorMundoCasa,
+    y: (sumaY / obstaculo.poligono.length) * factorMundoCasa,
+  };
+}
+
+function enCroquis(punto: Punto): Punto {
+  return { x: punto.x / factorMundoCasa, y: punto.y / factorMundoCasa };
+}
+
+export function puntoEnObstaculoCasa(punto: Punto): boolean {
+  const croquis = enCroquis(punto);
+  return obstaculosCroquisCasa.some((obstaculo) => puntoEnPoligonoSala(obstaculo.poligono, croquis));
+}
+
+function bordeMasCercano(destino: Punto, poligonos: readonly (readonly VerticeSala[])[]): Punto {
+  let mejor: Punto = {
+    x: (anchoSala / 2) * factorMundoCasa,
+    y: (altoSala / 2) * factorMundoCasa,
+  };
+  let menorDistancia = Number.POSITIVE_INFINITY;
+  for (const poligono of poligonos) {
+    for (let indice = 0; indice < poligono.length; indice += 1) {
+      const desde = poligono[indice];
+      const hasta = poligono[(indice + 1) % poligono.length];
+      if (desde === undefined || hasta === undefined) continue;
+      const candidato = proyectarEnSegmento(destino, desde, hasta);
+      const distancia = Math.hypot(candidato.x - destino.x, candidato.y - destino.y);
+      if (distancia < menorDistancia) {
+        menorDistancia = distancia;
+        mejor = candidato;
+      }
+    }
+  }
+  return mejor;
+}
+
+function salirDeObstaculo(destino: Punto): Punto | null {
+  const croquis = enCroquis(destino);
+  let mejor: Punto | null = null;
+  let menorDistancia = Number.POSITIVE_INFINITY;
+  for (const obstaculo of obstaculosCroquisCasa) {
+    if (!puntoEnPoligonoSala(obstaculo.poligono, croquis)) continue;
+    let sumaX = 0;
+    let sumaY = 0;
+    for (const [x, y] of obstaculo.poligono) {
+      sumaX += x;
+      sumaY += y;
+    }
+    const centro = {
+      x: sumaX / obstaculo.poligono.length,
+      y: sumaY / obstaculo.poligono.length,
+    };
+    for (let indice = 0; indice < obstaculo.poligono.length; indice += 1) {
+      const desde = obstaculo.poligono[indice];
+      const hasta = obstaculo.poligono[(indice + 1) % obstaculo.poligono.length];
+      if (desde === undefined || hasta === undefined) continue;
+      const borde = proyectarEnSegmento(croquis, desde, hasta);
+      const dx = borde.x - centro.x;
+      const dy = borde.y - centro.y;
+      const largo = Math.hypot(dx, dy) || 1;
+      const afuera = {
+        x: (borde.x + (dx / largo) * 2.2) * factorMundoCasa,
+        y: (borde.y + (dy / largo) * 2.2) * factorMundoCasa,
+      };
+      if (!enRecintoCasaAmpliada(afuera) || puntoEnObstaculoCasa(afuera)) continue;
+      const distancia = Math.hypot(afuera.x - destino.x, afuera.y - destino.y);
+      if (distancia < menorDistancia) {
+        menorDistancia = distancia;
+        mejor = afuera;
+      }
+    }
+  }
+  return mejor;
+}
+
+// El salón, los exteriores y la terraza se caminan. Mesas, columnas y mostrador no.
+export function esPuntoTransitableCasaAmpliada(punto: Punto): boolean {
+  return enRecintoCasaAmpliada(punto) && !puntoEnObstaculoCasa(punto);
+}
+
+export function ajustarDestinoCasaAmpliada(destino: Punto): Punto {
+  if (esPuntoTransitableCasaAmpliada(destino)) return { x: destino.x, y: destino.y };
+  if (enRecintoCasaAmpliada(destino)) {
+    const salida = salirDeObstaculo(destino);
+    if (salida !== null) return salida;
+  }
+  return bordeMasCercano(destino, poligonosCaminablesCasa());
+}
+
+// Un paso que cae en un mueble o roza una esquina cóncava entre anexos se desliza por el borde caminable.
+export function contenerPasoCasa(paso: Punto): Punto {
+  if (esPuntoTransitableCasaAmpliada(paso)) return paso;
+  if (enRecintoCasaAmpliada(paso)) {
+    return salirDeObstaculo(paso) ?? paso;
+  }
+  return bordeMasCercano(paso, poligonosCaminablesCasa());
+}
+
+// Cada anexo hereda la puerta de la foto que lo muestra. El interior usa el croquis reducido.
+export function seccionCasaAmpliadaEnPunto(punto: Punto): string {
+  if (puntoEnPoligonoSala(plantaCasaAmpliada.poligonoTransitable, punto)) {
+    return seccionCasaEstudianteEnPunto({ x: punto.x / factorMundoCasa, y: punto.y / factorMundoCasa });
+  }
+  if (puntoEnPoligonoSala(anexosCasaEstudiante.terrazaEntrada1, punto)) return "Jardín Entrada 1";
+  if (puntoEnPoligonoSala(anexosCasaEstudiante.porcheEntrada2, punto)) return "Entrada 2";
+  if (puntoEnPoligonoSala(anexosCasaEstudiante.umbralEntrada3, punto)) return "Entrada 3";
+  if (puntoEnPoligonoSala(anexosCasaEstudiante.concretoEntrada4, punto)) return "Entrada 4";
+  if (puntoEnPoligonoSala(anexosCasaEstudiante.rampaExterior, punto)) return "Rampa";
+  if (puntoEnPoligonoSala(anexosCasaEstudiante.terrazaBaja, punto)) return "Terraza baja";
+  return "Exterior";
 }

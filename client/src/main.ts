@@ -2,7 +2,7 @@ import { buscarSalaPorId, catalogoSalas } from "../../shared/src/catalogoSalas.j
 import type { IdSala } from "../../shared/src/catalogoSalas.js";
 import { dibujarMapa } from "./dibujarMapa.js";
 import { actualizarAnimacionesRemotas, type AnimacionRemota } from "./movimiento.js";
-import { cargarRecursosGraficos, cargarTexturaSuelo } from "./recursosGraficos.js";
+import { cargarMaterialesCasa, cargarRecursosGraficos, cargarTexturaSuelo } from "./recursosGraficos.js";
 import { elegirDestino } from "./elegirSala.js";
 import type { PuntoMapa } from "./elegirSala.js";
 import {
@@ -32,8 +32,9 @@ import { acreditarRecompensaPartida, crearPartidaId } from "./recompensaCliente.
 import { origenServidor } from "./acceso.js";
 import { rondaComunicacionSocial } from "../../shared/src/comunicacionSocial.js";
 import {
-  ajustarDestinoCasaEstudiante,
-  seccionCasaEstudianteEnPunto,
+  ajustarDestinoCasaAmpliada,
+  factorMundoCasa,
+  seccionCasaAmpliadaEnPunto,
 } from "../../shared/src/dimensionesSalas.js";
 import type { Punto } from "../../shared/src/movimiento.js";
 import {
@@ -666,7 +667,7 @@ const contextoSalaActivo: CanvasRenderingContext2D =
 
       estadoSala.textContent =
         estadoSalaActual.salaId === "casaEstudiante"
-          ? `Destino alcanzado · ${seccionCasaEstudianteEnPunto(estadoSalaActual.posicion)}.`
+          ? `Destino alcanzado · ${seccionCasaAmpliadaEnPunto(estadoSalaActual.posicion)}.`
           : "Destino alcanzado.";
 
       return;
@@ -719,25 +720,18 @@ const contextoSalaActivo: CanvasRenderingContext2D =
     const estadoInicial = crearEstadoSalaLocal(salaId);
     const columnaSpawn = sesion.usuarioId % 4;
     const filaSpawn = Math.floor(sesion.usuarioId / 4) % 4;
-    const puntoBase: Punto = {
-      x: Math.max(
-        14,
-        Math.min(
-          escena.ancho - 14,
-          escena.ancho / 2 + (columnaSpawn - 1.5) * 28,
-        ),
-      ),
-      y: Math.max(
-        14,
-        Math.min(
-          escena.alto - 14,
-          escena.alto / 2 + (filaSpawn - 1.5) * 28,
-        ),
-      ),
-    };
+    const puntoBase: Punto = salaId === "casaEstudiante"
+      ? {
+          x: (escena.ancho / 2) * factorMundoCasa + (columnaSpawn - 1.5) * 28,
+          y: (escena.alto / 2) * factorMundoCasa + (filaSpawn - 1.5) * 28,
+        }
+      : {
+          x: Math.max(14, Math.min(escena.ancho - 14, escena.ancho / 2 + (columnaSpawn - 1.5) * 28)),
+          y: Math.max(14, Math.min(escena.alto - 14, escena.alto / 2 + (filaSpawn - 1.5) * 28)),
+        };
     const posicionInicial: Punto =
       salaId === "casaEstudiante"
-        ? ajustarDestinoCasaEstudiante(puntoBase)
+        ? ajustarDestinoCasaAmpliada(puntoBase)
         : puntoBase;
 
     estadoSalaActual = {
@@ -771,9 +765,14 @@ const contextoSalaActivo: CanvasRenderingContext2D =
     void cargarRecursosGraficos().then((cargado) => {
       if (cargado && estadoSalaActual?.salaId === salaId) redibujarSalaActual();
     });
-    if (salaId === "casaEstudiante") void cargarTexturaSuelo().then((cargado) => {
-      if (cargado && estadoSalaActual?.salaId === salaId) redibujarSalaActual();
-    });
+    if (salaId === "casaEstudiante") {
+      void cargarTexturaSuelo().then((cargado) => {
+        if (cargado && estadoSalaActual?.salaId === salaId) redibujarSalaActual();
+      });
+      void cargarMaterialesCasa().then((cargado) => {
+        if (cargado && estadoSalaActual?.salaId === salaId) redibujarSalaActual();
+      });
+    }
     estadoSala.textContent = "Conectando al servidor multijugador...";
 
     try {
@@ -882,6 +881,7 @@ const contextoSalaActivo: CanvasRenderingContext2D =
         evento,
         canvasSala,
         estadoSalaActual.salaId,
+        estadoSalaActual.posicion,
       );
 
     const minijuegoAntes =
@@ -910,7 +910,7 @@ const contextoSalaActivo: CanvasRenderingContext2D =
       minijuegoAbierto !== null
         ? minijuegoAbierto.aviso
         : estadoSalaActual.salaId === "casaEstudiante"
-          ? `Moviendo hacia ${seccionCasaEstudianteEnPunto(estadoSalaActual.destino)}...`
+          ? `Moviendo hacia ${seccionCasaAmpliadaEnPunto(estadoSalaActual.destino)}...`
           : "Moviendo avatar...";
 
     if (

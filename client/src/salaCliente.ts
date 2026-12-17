@@ -6,11 +6,15 @@ import {
 import type { IdSala } from "../../shared/src/catalogoSalas.js";
 import type { GestoEmote } from "../../shared/src/contratoServidor.js";
 import {
-  ajustarDestinoCasaEstudiante,
+  ajustarDestinoCasaAmpliada,
+  contenerPasoCasa,
+  altoMundoCasa,
   altoSala,
+  anchoMundoCasa,
   anchoSala,
   escenaCasaEstudiante,
   escenaComunicacionSocial,
+  factorMundoCasa,
   type EscenaSala,
 } from "../../shared/src/dimensionesSalas.js";
 import {
@@ -25,16 +29,17 @@ import {
 import type { ResultadoRonda } from "../../shared/src/motorDecisiones.js";
 import type { Punto } from "../../shared/src/movimiento.js";
 import { dibujarEscena, dibujarParedesComunicacion } from "./dibujarEscenas.js";
+import { alturaVisualCasa, pendonesNavidadVisibles, piezasCasaEstudiante } from "./escenaCasaDetalle.js";
 import { dibujarMobiliario, mueblesDeSala } from "./recursosGraficos.js";
 import {
   destinoDesdeClic,
-  ampliarPuntoCasa,
+  desproyectarPuntoCasa,
   desproyectarPuntoSala,
-  escalaCasa,
+  escalaVistaCasa,
   pasoRemoto,
   proyeccionSala,
+  proyectarPuntoCasa,
   proyectarPuntoSala,
-  reducirPuntoCasa,
   siguientePaso,
   type AnimacionRemota,
 } from "./movimiento.js";
@@ -85,7 +90,7 @@ const radioNpc = 15;
 /**
 - Define la distancia en píxeles para activar el diálogo al hacer clic sobre el NPC.
  */
-const radioClicNpc = 34;
+const radioClicNpc = 88;
 
 /**
 - Define cuántos píxeles avanza por pulso un NPC que recorre libremente la sala.
@@ -100,7 +105,13 @@ const cicloFraseAleatoriaNpc = 32;
 /**
 - Define la distancia en píxeles para mostrar saludo al pasar cerca sin detener el paso.
  */
-const rangoProximidadNpc = 58;
+const rangoProximidadComunicacion = 58;
+const rangoProximidadCasa = 84;
+const pasoCasa = 3.4;
+
+function rangoProximidad(salaId: IdSala): number {
+  return salaId === "casaEstudiante" ? rangoProximidadCasa : rangoProximidadComunicacion;
+}
 
 /**
 - Usuario y aspecto con los que la sala reconoce a un estudiante conectado.
@@ -192,7 +203,7 @@ const npcsComunicacionSocial: readonly NpcSala[] = [
 const npcCasaEstudiante: NpcSala = {
   id: guiaCasaEstudiante.id,
   nombre: guiaCasaEstudiante.nombre,
-  posicion: { x: 582, y: 188 },
+  posicion: { x: 586 * factorMundoCasa, y: 204 * factorMundoCasa },
   dialogos: guiaCasaEstudiante.dialogos,
   indiceDialogo: 0,
   dialogoVisible: false,
@@ -209,7 +220,7 @@ const npcCasaEstudiante: NpcSala = {
 const npcPlantaCasa: NpcSala = {
   id: "npc-sofia",
   nombre: "Sofía",
-  posicion: { x: 626, y: 318 },
+  posicion: { x: 626 * factorMundoCasa, y: 318 * factorMundoCasa },
   dialogos: [
     "Soy Sofía. Por las puertas 3 y 4 subes tres escalones, una plataforma y otros tres.",
     "También llegas por la rampa interlineada; desde allí todo está a nivel de suelo.",
@@ -221,10 +232,10 @@ const npcPlantaCasa: NpcSala = {
   dentroDeRango: false,
   esGuia: false,
   rutaPatrulla: [
-    { x: 668, y: 292 },
-    { x: 608, y: 360 },
-    { x: 540, y: 342 },
-    { x: 626, y: 318 },
+    { x: 668 * factorMundoCasa, y: 292 * factorMundoCasa },
+    { x: 608 * factorMundoCasa, y: 360 * factorMundoCasa },
+    { x: 540 * factorMundoCasa, y: 342 * factorMundoCasa },
+    { x: 626 * factorMundoCasa, y: 318 * factorMundoCasa },
   ],
   indiceRuta: 0,
   pasosFrase: 10,
@@ -281,10 +292,9 @@ export function crearEstadoSalaLocal(
     throw new Error("La sala indicada no tiene una escena disponible.");
   }
 
-  const posicionInicial: Punto = {
-    x: anchoSala / 2,
-    y: altoSala / 2,
-  };
+  const posicionInicial: Punto = salaId === "casaEstudiante"
+    ? { x: (anchoSala / 2) * factorMundoCasa, y: (altoSala / 2) * factorMundoCasa }
+    : { x: anchoSala / 2, y: altoSala / 2 };
 
   const npcsIniciales =
     salaId === "comunicacionSocial"
@@ -361,7 +371,7 @@ export function establecerDestinoSala(
 
   const destinoAjustado =
     estado.salaId === "casaEstudiante"
-      ? ajustarDestinoCasaEstudiante(destino)
+      ? ajustarDestinoCasaAmpliada(destino)
       : { x: destino.x, y: destino.y };
 
   return {
@@ -398,16 +408,17 @@ export function entregarResultadoDeLaGuia<Respuesta>(
 export function avanzarSalaLocal(
   estado: EstadoSalaLocal,
 ): EstadoSalaLocal {
-  const nuevaPosicion = siguientePaso(
+  const pasoLibre = siguientePaso(
     estado.posicion,
     estado.destino,
-    // La Casa tiene más separación visible; mantiene una velocidad de pantalla semejante.
-    estado.salaId === "casaEstudiante" ? avanceAvatar / escalaCasa.horizontal : avanceAvatar,
+    // La Casa se dibuja más cerca; el paso lógico baja para que la pantalla no se acelere.
+    estado.salaId === "casaEstudiante" ? pasoCasa : avanceAvatar,
   );
+  const nuevaPosicion = estado.salaId === "casaEstudiante" ? contenerPasoCasa(pasoLibre) : pasoLibre;
   let cambio = false;
   const npcs = estado.npcs.map((npc) => {
     const cerca =
-      distanciaEntrePuntos(npc.posicion, nuevaPosicion) <= rangoProximidadNpc;
+      distanciaEntrePuntos(npc.posicion, nuevaPosicion) <= rangoProximidad(estado.salaId);
     if (cerca === npc.dentroDeRango) {
       return npc;
     }
@@ -453,7 +464,7 @@ export function avanzarAmbientacionSala(
     const pasoBruto = siguientePaso(npc.posicion, objetivo, avancePatrullaNpc);
     const nuevaPosicion =
       estado.salaId === "casaEstudiante"
-        ? ajustarDestinoCasaEstudiante(pasoBruto)
+        ? ajustarDestinoCasaAmpliada(pasoBruto)
         : pasoBruto;
     const llegoAObjetivo =
       distanciaEntrePuntos(nuevaPosicion, objetivo) <= 1;
@@ -461,7 +472,7 @@ export function avanzarAmbientacionSala(
       ? (indiceActual + 1) % npc.rutaPatrulla.length
       : indiceActual;
     const cerca =
-      distanciaEntrePuntos(nuevaPosicion, estado.posicion) <= rangoProximidadNpc;
+      distanciaEntrePuntos(nuevaPosicion, estado.posicion) <= rangoProximidad(estado.salaId);
     const cuentaRegresiva = npc.pasosFrase - 1;
     const tocaNuevaFrase = cuentaRegresiva <= 0 || (cerca && !npc.dentroDeRango);
     const siguienteIndiceDialogo = tocaNuevaFrase
@@ -492,6 +503,7 @@ export function obtenerDestinoSalaDesdeEvento(
   evento: MouseEvent,
   canvas: HTMLCanvasElement,
   salaId?: IdSala,
+  camara: Punto = { x: anchoSala / 2, y: altoSala / 2 },
 ): Punto {
   const punto = destinoDesdeClic(
     evento.clientX,
@@ -499,8 +511,12 @@ export function obtenerDestinoSalaDesdeEvento(
     canvas.getBoundingClientRect(),
   );
   if (salaId !== "comunicacionSocial" && salaId !== "casaEstudiante") return punto;
-  const destino = salaId === "casaEstudiante" ? reducirPuntoCasa(punto) : desproyectarPuntoSala(punto);
-  return { x: Math.max(0, Math.min(anchoSala, destino.x)), y: Math.max(0, Math.min(altoSala, destino.y)) };
+  const destino = salaId === "casaEstudiante"
+    ? desproyectarPuntoCasa(punto, camara)
+    : desproyectarPuntoSala(punto);
+  const topeX = salaId === "casaEstudiante" ? anchoMundoCasa : anchoSala;
+  const topeY = salaId === "casaEstudiante" ? altoMundoCasa : altoSala;
+  return { x: Math.max(0, Math.min(topeX, destino.x)), y: Math.max(0, Math.min(topeY, destino.y)) };
 }
 
 /**
@@ -548,11 +564,6 @@ function dibujarNpc(
   contexto.textBaseline = "top";
   contexto.fillStyle = "#172c3d";
   contexto.fillText(npc.nombre, npc.posicion.x, npc.posicion.y + radioNpc + 4);
-
-  if (npc.dialogoVisible) {
-    const texto = npc.dialogos[npc.indiceDialogo] ?? "";
-    dibujarBurbuja(contexto, npc.posicion, texto, color);
-  }
 
   contexto.restore();
 }
@@ -827,18 +838,32 @@ function dibujarGesto(
   contexto.restore();
 }
 
-// Mantiene el texto junto al avatar y dentro del lienzo aun cerca de sus bordes.
+// Mantiene el texto junto al avatar respetando palabras completas y dentro del lienzo aun cerca de sus bordes.
 function dibujarBurbuja(contexto: CanvasRenderingContext2D, posicion: Punto, texto: string, borde = "#30465a"): void {
   contexto.save();
   contexto.font = "14px sans-serif";
   const lineas: string[] = [];
+  const palabras = texto.trim().split(/\s+/).filter((palabra) => palabra.length > 0);
   let linea = "";
-  for (const caracter of texto) {
-    if (linea !== "" && contexto.measureText(linea + caracter).width > 264) {
+  for (const palabra of palabras) {
+    const candidata = linea === "" ? palabra : `${linea} ${palabra}`;
+    if (linea !== "" && contexto.measureText(candidata).width > 264) {
       lineas.push(linea);
       linea = "";
     }
-    linea += caracter;
+    if (contexto.measureText(palabra).width > 264) {
+      let trozo = "";
+      for (const caracter of palabra) {
+        if (trozo !== "" && contexto.measureText(trozo + caracter).width > 264) {
+          lineas.push(trozo);
+          trozo = "";
+        }
+        trozo += caracter;
+      }
+      linea = trozo;
+    } else {
+      linea = linea === "" ? palabra : `${linea} ${palabra}`;
+    }
   }
   if (linea !== "") lineas.push(linea);
   const ancho = Math.max(60, ...lineas.map((contenido) => contexto.measureText(contenido).width + 20));
@@ -913,7 +938,12 @@ export function dibujarSalaLocal(
 
   const vistaInclinada = proyectar && estado.salaId === "comunicacionSocial";
   const casaAmpliada = proyectar && estado.salaId === "casaEstudiante";
-  const puntoVisible = (punto: Punto): Punto => vistaInclinada ? proyectarPuntoSala(punto) : casaAmpliada ? ampliarPuntoCasa(punto) : punto;
+  const camaraCasa = estado.posicion;
+  const puntoVisible = (punto: Punto): Punto => vistaInclinada
+    ? proyectarPuntoSala(punto)
+    : casaAmpliada
+      ? proyectarPuntoCasa(punto, camaraCasa)
+      : punto;
   if (vistaInclinada) {
     contexto.save();
     const matriz = proyeccionSala;
@@ -922,8 +952,20 @@ export function dibujarSalaLocal(
     contexto.restore();
     dibujarParedesComunicacion(contexto, escena);
   } else if (casaAmpliada) {
+    contexto.fillStyle = "#8fbf86";
+    contexto.fillRect(0, 0, escena.ancho, escena.alto);
     contexto.save();
-    contexto.transform(escalaCasa.horizontal, 0, 0, 1, escalaCasa.desplazamientoX, 0);
+    const matriz = proyeccionSala;
+    const camaraX = matriz.a * camaraCasa.x + matriz.c * camaraCasa.y;
+    const camaraY = matriz.b * camaraCasa.x + matriz.d * camaraCasa.y;
+    contexto.transform(
+      matriz.a * escalaVistaCasa,
+      matriz.b * escalaVistaCasa,
+      matriz.c * escalaVistaCasa,
+      matriz.d * escalaVistaCasa,
+      escena.ancho / 2 - escalaVistaCasa * camaraX,
+      escena.alto / 2 - escalaVistaCasa * camaraY,
+    );
     dibujarEscena(contexto, escena, false, true);
     contexto.restore();
   } else {
@@ -934,18 +976,36 @@ export function dibujarSalaLocal(
   }
   const aspectoLocal = aspectoDe(aspectos, jugadorLocalId);
   const gestoLocalActivo = jugadorLocalId === undefined ? undefined : gestos[jugadorLocalId];
-  // Ordenar por el punto de apoyo permite pasar tanto delante como detrás del mobiliario.
+  const puntoElevado = (punto: Punto): Punto => {
+    const base = puntoVisible(punto);
+    if (!casaAmpliada) return base;
+    return { x: base.x, y: base.y - alturaVisualCasa(punto) };
+  };
+  const posicionLocalSuelo = puntoVisible(estado.posicion);
+  const posicionLocal = puntoElevado(estado.posicion);
+
+  // Ordenar por el punto de apoyo en el suelo permite pasar tanto delante como detrás del mobiliario y barandas.
   const elementos: Array<{ y: number; dibujar: () => void }> = [];
   for (const mueble of mueblesDeSala(estado.salaId)) {
     const punto = puntoVisible(mueble);
     elementos.push({ y: punto.y, dibujar: () => dibujarMobiliario(contexto, mueble.pieza, punto.x, punto.y) });
   }
-  for (const npc of estado.npcs) {
-    const visible = { ...npc, posicion: puntoVisible(npc.posicion) };
-    elementos.push({ y: visible.posicion.y, dibujar: () => dibujarNpc(contexto, visible, animacionesNpcs[npc.id], instante) });
+  if (estado.salaId === "casaEstudiante") {
+    const identidad = (punto: Punto): Punto => punto;
+    for (const pieza of piezasCasaEstudiante(
+      casaAmpliada ? puntoVisible : identidad,
+      pendonesNavidadVisibles(new Date()),
+      casaAmpliada ? posicionLocal : undefined,
+    )) {
+      elementos.push({ y: pieza.y, dibujar: () => pieza.dibujar(contexto) });
+    }
   }
-  const posicionLocal = puntoVisible(estado.posicion);
-  elementos.push({ y: posicionLocal.y, dibujar: () => {
+  for (const npc of estado.npcs) {
+    const apoyoNpc = puntoVisible(npc.posicion);
+    const visible = { ...npc, posicion: puntoElevado(npc.posicion) };
+    elementos.push({ y: apoyoNpc.y, dibujar: () => dibujarNpc(contexto, visible, animacionesNpcs[npc.id], instante) });
+  }
+  elementos.push({ y: posicionLocalSuelo.y, dibujar: () => {
     dibujarAvatar(contexto, posicionLocal, aspectoLocal?.apariencia ?? aparienciaInicial,
       gestoLocalActivo, faseAnimacion, animacionLocal?.paso, animacionLocal?.direccion);
     if (aspectoLocal !== undefined) dibujarRotuloJugador(contexto, posicionLocal, aspectoLocal);
@@ -954,8 +1014,9 @@ export function dibujarSalaLocal(
   for (const [jugadorId, posicion] of Object.entries(posicionesRemotas)) {
     if (jugadorId === jugadorLocalId) continue;
     const aspectoRemoto = aspectoDe(aspectos, jugadorId);
-    const visible = puntoVisible(posicion);
-    elementos.push({ y: visible.y, dibujar: () => {
+    const apoyoRemoto = puntoVisible(posicion);
+    const visible = puntoElevado(posicion);
+    elementos.push({ y: apoyoRemoto.y, dibujar: () => {
       const animacion = animacionesRemotas[jugadorId];
       dibujarAvatar(contexto, visible, aspectoRemoto?.apariencia ?? aparienciaInicial, gestos[jugadorId], faseAnimacion,
         pasoRemoto(animacion, instante), animacion?.direccion);
@@ -965,12 +1026,19 @@ export function dibujarSalaLocal(
   elementos.sort((primero, segundo) => primero.y - segundo.y);
   for (const elemento of elementos) elemento.dibujar();
 
+  // Los globos de diálogo de los NPC se dibujan siempre por encima de pendones y mobiliario.
+  for (const npc of estado.npcs) {
+    if (!npc.dialogoVisible) continue;
+    const texto = npc.dialogos[npc.indiceDialogo] ?? "";
+    dibujarBurbuja(contexto, puntoElevado(npc.posicion), texto, npc.esGuia ? colorGuia : colorHabitante);
+  }
+
   if (jugadorLocalId !== undefined && burbujas[jugadorLocalId] !== undefined) {
     dibujarBurbuja(contexto, posicionLocal, burbujas[jugadorLocalId]);
   }
   for (const [jugadorId, posicion] of Object.entries(posicionesRemotas)) {
     const texto = burbujas[jugadorId];
-    if (jugadorId !== jugadorLocalId && texto !== undefined) dibujarBurbuja(contexto, puntoVisible(posicion), texto);
+    if (jugadorId !== jugadorLocalId && texto !== undefined) dibujarBurbuja(contexto, puntoElevado(posicion), texto);
   }
 
   if (jugadorLocalId !== undefined) {
@@ -989,14 +1057,15 @@ export function dibujarSalaLocal(
   for (const [jugadorId, posicion] of Object.entries(posicionesRemotas)) {
     const gesto = gestos[jugadorId];
     if (jugadorId !== jugadorLocalId && gesto !== undefined) {
+      const visible = puntoElevado(posicion);
       dibujarAnimoSobreCabeza(
         contexto,
-        puntoVisible(posicion),
+        visible,
         gesto,
         burbujas[jugadorId] !== undefined,
         faseAnimacion,
       );
-      dibujarGesto(contexto, puntoVisible(posicion), gesto, aspectoDe(aspectos, jugadorId) !== undefined);
+      dibujarGesto(contexto, visible, gesto, aspectoDe(aspectos, jugadorId) !== undefined);
     }
   }
 }

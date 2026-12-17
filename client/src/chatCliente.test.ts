@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { aparienciaInicial } from "../../shared/src/apariencia.js";
 import { crearMensaje, textoAMensaje } from "../../shared/src/mensaje.js";
 import { conectarSala } from "./clienteMultijugador.js";
-import { actualizarAnimacionesRemotas, ampliarPuntoCasa, desproyectarPuntoSala, pasoRemoto, proyectarPuntoSala, reducirPuntoCasa } from "./movimiento.js";
+import { actualizarAnimacionesRemotas, desproyectarPuntoCasa, desproyectarPuntoSala, pasoRemoto, proyectarPuntoCasa, proyectarPuntoSala } from "./movimiento.js";
 import { crearEstadoSalaLocal, dibujarSalaLocal, establecerDestinoSala, obtenerDestinoSalaDesdeEvento } from "./salaCliente.js";
 
 // Simula el canal para comprobar el contrato del cliente sin abrir conexiones reales.
@@ -39,14 +39,16 @@ test("un clic en la guía proyectada abre su diálogo", () => {
 test("la Casa ampliada separa los espacios y conserva los clics sobre la guía", () => {
   const estado = crearEstadoSalaLocal("casaEstudiante");
   const guia = estado.npcs.find((npc) => npc.esGuia)!;
-  const origen = { x: 400, y: 200 };
-  const extremo = { x: 600, y: 200 };
-  equal(ampliarPuntoCasa(extremo).x - ampliarPuntoCasa(origen).x, 260);
-  const visible = ampliarPuntoCasa(guia.posicion);
-  equal(Math.abs(reducirPuntoCasa(visible).x - guia.posicion.x) < 0.000001, true);
+  const camara = estado.posicion;
+  const origen = proyectarPuntoCasa({ x: 400, y: 200 }, camara);
+  const extremo = proyectarPuntoCasa({ x: 600, y: 200 }, camara);
+  equal(extremo.x - origen.x > 140, true);
+  const visible = proyectarPuntoCasa(guia.posicion, camara);
+  const recuperado = desproyectarPuntoCasa(visible, camara);
+  equal(Math.abs(recuperado.x - guia.posicion.x) < 0.000001, true);
   const lienzo = { getBoundingClientRect: () => ({ left: 30, top: 20, width: 480, height: 270 }) } as HTMLCanvasElement;
   const evento = { clientX: 30 + visible.x / 2, clientY: 20 + visible.y / 2 } as MouseEvent;
-  const destino = obtenerDestinoSalaDesdeEvento(evento, lienzo, "casaEstudiante");
+  const destino = obtenerDestinoSalaDesdeEvento(evento, lienzo, "casaEstudiante", camara);
   equal(establecerDestinoSala(estado, destino).npcs.find((npc) => npc.esGuia)?.dialogoVisible, true);
 });
 

@@ -3,7 +3,7 @@ import { pathToFileURL } from "node:url";
 import { mkdirSync, readFileSync } from "node:fs";
 import { aparienciaInicial } from "../../shared/src/apariencia.js";
 import { crearMensaje, mensajeATexto, textoAMensaje } from "../../shared/src/mensaje.js";
-import { anchoSala, altoSala } from "../../shared/src/dimensionesSalas.js";
+import { altoMundoCasa, altoSala, anchoMundoCasa, anchoSala, factorMundoCasa } from "../../shared/src/dimensionesSalas.js";
 import type { Punto } from "../../shared/src/movimiento.js";
 import {
   puertoServidor,
@@ -428,9 +428,9 @@ export function crearServidor(
             !Number.isFinite(punto.x) ||
             !Number.isFinite(punto.y) ||
             punto.x < 0 ||
-            punto.x > anchoSala ||
             punto.y < 0 ||
-            punto.y > altoSala
+            punto.x > (mensaje.salaId === "casaEstudiante" ? anchoMundoCasa : anchoSala) ||
+            punto.y > (mensaje.salaId === "casaEstudiante" ? altoMundoCasa : altoSala)
           ) {
             return;
           }
@@ -526,11 +526,12 @@ if (
       anterior.jugadorId !==
         actual.jugadorId
     ) {
+      const casa = actual.salaId === "casaEstudiante";
       posiciones.set(
         conexionId,
         {
-          x: anchoSala / 2,
-          y: altoSala / 2,
+          x: (anchoSala / 2) * (casa ? factorMundoCasa : 1),
+          y: (altoSala / 2) * (casa ? factorMundoCasa : 1),
         },
       );
     }
@@ -652,11 +653,46 @@ if (
 
     if (pedido.method === "GET") {
       // Ruta cerrada para no convertir las imágenes del campus en acceso arbitrario al disco.
-      if (ruta === "/client/assets/mobiliario.png" || ruta === "/client/assets/sueloTerrazo.png") {
+      const imagenSala: Readonly<Record<string, { readonly archivo: string; readonly tipo: string }>> = {
+        "/client/assets/mobiliario.png": { archivo: "mobiliario.png", tipo: "image/png" },
+        "/client/assets/sueloTerrazo.png": { archivo: "sueloTerrazo.png", tipo: "image/png" },
+        "/client/assets/terrazoGris.jpg": { archivo: "terrazoGris.jpg", tipo: "image/jpeg" },
+        "/client/assets/ladrillo.jpg": { archivo: "ladrillo.jpg", tipo: "image/jpeg" },
+        "/client/assets/concreto.jpg": { archivo: "concreto.jpg", tipo: "image/jpeg" },
+        "/client/assets/madera.jpg": { archivo: "madera.jpg", tipo: "image/jpeg" },
+        "/client/assets/listones.jpg": { archivo: "listones.jpg", tipo: "image/jpeg" },
+        "/client/assets/terrazoCasa.jpg": { archivo: "terrazoCasa.jpg", tipo: "image/jpeg" },
+        "/client/assets/ladrilloCasa.jpg": { archivo: "ladrilloCasa.jpg", tipo: "image/jpeg" },
+        "/client/assets/concretoCasa.jpg": { archivo: "concretoCasa.jpg", tipo: "image/jpeg" },
+        "/client/assets/casetonCasa.jpg": { archivo: "casetonCasa.jpg", tipo: "image/jpeg" },
+        "/client/assets/maderaCasa.jpg": { archivo: "maderaCasa.jpg", tipo: "image/jpeg" },
+        "/client/assets/listonesCasa.jpg": { archivo: "listonesCasa.jpg", tipo: "image/jpeg" },
+        "/client/assets/terrazoLimpio.jpg": { archivo: "terrazoLimpio.jpg", tipo: "image/jpeg" },
+        "/client/assets/ladrilloLimpio.jpg": { archivo: "ladrilloLimpio.jpg", tipo: "image/jpeg" },
+        "/client/assets/concretoLimpio.jpg": { archivo: "concretoLimpio.jpg", tipo: "image/jpeg" },
+        "/client/assets/casetonLimpio.jpg": { archivo: "casetonLimpio.jpg", tipo: "image/jpeg" },
+        "/client/assets/maderaLimpia.jpg": { archivo: "maderaLimpia.jpg", tipo: "image/jpeg" },
+        "/client/assets/listonesLimpio.jpg": { archivo: "listonesLimpio.jpg", tipo: "image/jpeg" },
+        "/client/assets/cespedLimpio.jpg": { archivo: "cespedLimpio.jpg", tipo: "image/jpeg" },
+        "/client/assets/cesped.jpg": { archivo: "cesped.jpg", tipo: "image/jpeg" },
+        "/client/assets/tela.jpg": { archivo: "tela.jpg", tipo: "image/jpeg" },
+        "/client/assets/terrazo3d.jpg": { archivo: "terrazo3d.jpg", tipo: "image/jpeg" },
+        "/client/assets/terrazoOscuro3d.jpg": { archivo: "terrazoOscuro3d.jpg", tipo: "image/jpeg" },
+        "/client/assets/ladrillo3d.jpg": { archivo: "ladrillo3d.jpg", tipo: "image/jpeg" },
+        "/client/assets/celosia3d.jpg": { archivo: "celosia3d.jpg", tipo: "image/jpeg" },
+        "/client/assets/cesped3d.jpg": { archivo: "cesped3d.jpg", tipo: "image/jpeg" },
+        "/client/assets/concreto3d.jpg": { archivo: "concreto3d.jpg", tipo: "image/jpeg" },
+        "/client/assets/listones3d.jpg": { archivo: "listones3d.jpg", tipo: "image/jpeg" },
+        "/client/assets/fachadaGraciel3d.jpg": { archivo: "fachadaGraciel3d.jpg", tipo: "image/jpeg" },
+        "/client/assets/fachadaBanesco3d.jpg": { archivo: "fachadaBanesco3d.jpg", tipo: "image/jpeg" },
+        "/client/assets/fachadaQuiosco3d.jpg": { archivo: "fachadaQuiosco3d.jpg", tipo: "image/jpeg" },
+        "/client/assets/objetosCasa3d.png": { archivo: "objetosCasa3d.png", tipo: "image/png" },
+      };
+      const recurso = imagenSala[ruta];
+      if (recurso !== undefined) {
         try {
-          const archivo = ruta === "/client/assets/mobiliario.png" ? "mobiliario.png" : "sueloTerrazo.png";
-          const bytes = readFileSync(new URL(`../../../client/assets/${archivo}`, import.meta.url));
-          respuesta.writeHead(200, { "content-type": "image/png", "cache-control": "public, max-age=86400" });
+          const bytes = readFileSync(new URL(`../../../client/assets/${recurso.archivo}`, import.meta.url));
+          respuesta.writeHead(200, { "content-type": recurso.tipo, "cache-control": "public, max-age=86400" });
           respuesta.end(bytes);
         } catch {
           respuesta.writeHead(404);

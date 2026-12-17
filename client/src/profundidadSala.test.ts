@@ -1,5 +1,6 @@
 import { deepEqual, equal } from "node:assert/strict";
 import { test } from "node:test";
+import { mesaReferenciaCasa } from "./escenaCasaDetalle.js";
 import { cargarRecursosGraficos } from "./recursosGraficos.js";
 import { crearEstadoSalaLocal, dibujarSalaLocal } from "./salaCliente.js";
 
@@ -16,20 +17,23 @@ test("ordena los muebles y el avatar por su apoyo en el suelo", async () => {
     equal(await cargarRecursosGraficos(), true);
     const orden: string[] = [];
     const contexto = {
-      save() {}, restore() {}, clearRect() {}, fillRect() {}, strokeRect() {},
+      save() {}, restore() {}, clearRect() {}, strokeRect() {},
       beginPath() {}, moveTo() {}, lineTo() {}, closePath() {}, clip() {}, fill() {}, stroke() {}, fillText() {},
       arc(x: number, y: number, radio: number) {
-        if (x === 625 && radio === 10 && (y === 302 || y === 362)) orden.push("avatar");
+        const mesa = mesaReferenciaCasa;
+        if (x === mesa.x && radio === 10 && (y === mesa.y - 19 || y === mesa.y + 41)) orden.push("avatar");
       },
-      drawImage(_imagen: unknown, origenX: number) {
-        if (origenX === 524) orden.push("mesa");
+      fillRect(x: number, y: number, ancho: number, alto: number) {
+        const mesa = mesaReferenciaCasa;
+        if (x === mesa.x - 20 && y === mesa.y - 16 && ancho === 40 && alto === 6) orden.push("mesa");
       },
     } as unknown as CanvasRenderingContext2D;
     const base = { ...crearEstadoSalaLocal("casaEstudiante"), npcs: [] };
-    dibujarSalaLocal(contexto, { ...base, posicion: { x: 625, y: 290 } });
+    const mesa = mesaReferenciaCasa;
+    dibujarSalaLocal(contexto, { ...base, posicion: { x: mesa.x, y: mesa.y - 31 } });
     deepEqual(orden, ["avatar", "mesa"]);
     orden.length = 0;
-    dibujarSalaLocal(contexto, { ...base, posicion: { x: 625, y: 350 } });
+    dibujarSalaLocal(contexto, { ...base, posicion: { x: mesa.x, y: mesa.y + 29 } });
     deepEqual(orden, ["mesa", "avatar"]);
   } finally {
     globalThis.Image = imagenOriginal;
