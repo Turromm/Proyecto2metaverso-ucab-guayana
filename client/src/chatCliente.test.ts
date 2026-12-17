@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { aparienciaInicial } from "../../shared/src/apariencia.js";
 import { crearMensaje, textoAMensaje } from "../../shared/src/mensaje.js";
 import { conectarSala } from "./clienteMultijugador.js";
-import { actualizarAnimacionesRemotas, desproyectarPuntoCasa, desproyectarPuntoSala, pasoRemoto, proyectarPuntoCasa, proyectarPuntoSala } from "./movimiento.js";
+import { actualizarAnimacionesRemotas, ampliarPuntoCasa, desproyectarPuntoSala, pasoRemoto, proyectarPuntoSala, reducirPuntoCasa } from "./movimiento.js";
 import { crearEstadoSalaLocal, dibujarSalaLocal, establecerDestinoSala, obtenerDestinoSalaDesdeEvento } from "./salaCliente.js";
 
 // Simula el canal para comprobar el contrato del cliente sin abrir conexiones reales.
@@ -39,16 +39,14 @@ test("un clic en la guía proyectada abre su diálogo", () => {
 test("la Casa ampliada separa los espacios y conserva los clics sobre la guía", () => {
   const estado = crearEstadoSalaLocal("casaEstudiante");
   const guia = estado.npcs.find((npc) => npc.esGuia)!;
-  const camara = estado.posicion;
-  const origen = proyectarPuntoCasa({ x: 400, y: 200 }, camara);
-  const extremo = proyectarPuntoCasa({ x: 600, y: 200 }, camara);
-  equal(extremo.x - origen.x > 140, true);
-  const visible = proyectarPuntoCasa(guia.posicion, camara);
-  const recuperado = desproyectarPuntoCasa(visible, camara);
-  equal(Math.abs(recuperado.x - guia.posicion.x) < 0.000001, true);
+  const origen = { x: 400, y: 200 };
+  const extremo = { x: 600, y: 200 };
+  equal(ampliarPuntoCasa(extremo).x - ampliarPuntoCasa(origen).x, 260);
+  const visible = ampliarPuntoCasa(guia.posicion);
+  equal(Math.abs(reducirPuntoCasa(visible).x - guia.posicion.x) < 0.000001, true);
   const lienzo = { getBoundingClientRect: () => ({ left: 30, top: 20, width: 480, height: 270 }) } as HTMLCanvasElement;
   const evento = { clientX: 30 + visible.x / 2, clientY: 20 + visible.y / 2 } as MouseEvent;
-  const destino = obtenerDestinoSalaDesdeEvento(evento, lienzo, "casaEstudiante", camara);
+  const destino = obtenerDestinoSalaDesdeEvento(evento, lienzo, "casaEstudiante");
   equal(establecerDestinoSala(estado, destino).npcs.find((npc) => npc.esGuia)?.dialogoVisible, true);
 });
 
@@ -110,12 +108,20 @@ test("el cliente envía chat autenticado y acepta solo eventos válidos de su sa
 
 test("dibuja las burbujas de cada jugador junto a su propio avatar", () => {
   const textos: Array<{ texto: string; x: number; y: number }> = [];
-  const contexto = {
-    save() {}, restore() {}, clearRect() {}, fillRect() {}, strokeRect() {},
-    beginPath() {}, moveTo() {}, lineTo() {}, closePath() {}, clip() {}, arc() {}, fill() {}, stroke() {},
+  const contexto = new Proxy({
+    canvas: { width: 960, height: 540 },
     measureText(texto: string) { return { width: texto.length * 7 }; },
     fillText(texto: string, x: number, y: number) { textos.push({ texto, x, y }); },
-  } as unknown as CanvasRenderingContext2D;
+  }, {
+    get(objetivo, propiedad, receptor) {
+      const valor = Reflect.get(objetivo, propiedad, receptor);
+      if (valor !== undefined) return valor;
+      if (propiedad === "createLinearGradient" || propiedad === "createRadialGradient" || propiedad === "createPattern") {
+        return () => ({ addColorStop() {} });
+      }
+      return () => undefined;
+    },
+  }) as unknown as CanvasRenderingContext2D;
   const estado = { ...crearEstadoSalaLocal("comunicacionSocial"), posicion: { x: 100, y: 200 } };
   dibujarSalaLocal(contexto, estado, { "2": { x: 400, y: 250 } }, "1", { "1": "Hola", "2": "Saludos" });
   deepEqual(textos.find((entrada) => entrada.texto === "Hola"), { texto: "Hola", x: 100, y: 163 });
@@ -172,16 +178,23 @@ test("lee la apariencia anidada que anuncia el servidor al entrar o cambiar de a
 test("los gestos animan al avatar local y remoto sin cambiar sus posiciones", () => {
   const rectangulos: Array<[number, number, number, number]> = [];
   const circulos: Array<[number, number, number]> = [];
-  const contexto = {
-    save() {}, restore() {}, clearRect() {}, strokeRect() {},
+  const contexto = new Proxy({
+    canvas: { width: 960, height: 540 },
     fillRect(x: number, y: number, ancho: number, alto: number) {
       rectangulos.push([x, y, ancho, alto]);
     },
-    beginPath() {}, moveTo() {}, lineTo() {}, closePath() {}, clip() {},
-    arc(x: number, y: number, radio: number) { circulos.push([x, y, radio]); }, fill() {}, stroke() {},
+    arc(x: number, y: number, radio: number) { circulos.push([x, y, radio]); },
     measureText(texto: string) { return { width: texto.length * 7 }; },
-    fillText() {},
-  } as unknown as CanvasRenderingContext2D;
+  }, {
+    get(objetivo, propiedad, receptor) {
+      const valor = Reflect.get(objetivo, propiedad, receptor);
+      if (valor !== undefined) return valor;
+      if (propiedad === "createLinearGradient" || propiedad === "createRadialGradient" || propiedad === "createPattern") {
+        return () => ({ addColorStop() {} });
+      }
+      return () => undefined;
+    },
+  }) as unknown as CanvasRenderingContext2D;
   const estado = { ...crearEstadoSalaLocal("comunicacionSocial"), posicion: { x: 100, y: 200 } };
   const remotos = { "2": { x: 400, y: 250 } };
   dibujarSalaLocal(contexto, estado, remotos, "1", {}, { "1": "bailar", "2": "saludar" }, {}, undefined, 0);

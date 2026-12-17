@@ -1,4 +1,4 @@
-import { altoMundoCasa, altoSala, anchoMundoCasa, anchoSala } from "../../shared/src/dimensionesSalas.js";
+import { altoSala, anchoSala } from "../../shared/src/dimensionesSalas.js";
 import type { Punto } from "../../shared/src/movimiento.js";
 import { textoAMensaje } from "../../shared/src/mensaje.js";
 export { siguientePaso } from "../../shared/src/movimiento.js";
@@ -15,32 +15,17 @@ const margenMovimientoMs = 350;
 // Matriz compartida por el lienzo y los clics; su encuadre mantiene los extremos dentro de 960 × 540.
 export const proyeccionSala = { a: 0.82, b: 0.123, c: -0.205, d: 0.615, x: 115, y: 30 } as const;
 
-// Acerca la Casa en la misma inclinación 3/4. Con factorMundoCasa = 5 ofrece amplitud visual sin perder detalle.
-export const escalaVistaCasa = 0.88;
+// La Casa se ensancha sobre el lienzo sin cambiar las coordenadas compartidas por la red.
+export const escalaCasa = { horizontal: 1.3, desplazamientoX: -120 } as const;
 
-// Proyecta un punto de la Casa alrededor de la cámara, en píxeles del lienzo.
-export function proyectarPuntoCasa(punto: Punto, camara: Punto): Punto {
-  const matriz = proyeccionSala;
-  const sueloX = matriz.a * punto.x + matriz.c * punto.y;
-  const sueloY = matriz.b * punto.x + matriz.d * punto.y;
-  const camaraX = matriz.a * camara.x + matriz.c * camara.y;
-  const camaraY = matriz.b * camara.x + matriz.d * camara.y;
-  return {
-    x: (sueloX - camaraX) * escalaVistaCasa + anchoSala / 2,
-    y: (sueloY - camaraY) * escalaVistaCasa + altoSala / 2,
-  };
+// Extiende la separación horizontal entre los espacios conservando su disposición.
+export function ampliarPuntoCasa(punto: Punto): Punto {
+  return { x: punto.x * escalaCasa.horizontal + escalaCasa.desplazamientoX, y: punto.y };
 }
 
-// Deshace la cámara y la inclinación para que el clic vuelva al plano que usa el servidor.
-export function desproyectarPuntoCasa(punto: Punto, camara: Punto): Punto {
-  const matriz = proyeccionSala;
-  const sueloX = (punto.x - anchoSala / 2) / escalaVistaCasa + matriz.a * camara.x + matriz.c * camara.y;
-  const sueloY = (punto.y - altoSala / 2) / escalaVistaCasa + matriz.b * camara.x + matriz.d * camara.y;
-  const determinante = matriz.a * matriz.d - matriz.b * matriz.c;
-  return {
-    x: (matriz.d * sueloX - matriz.c * sueloY) / determinante,
-    y: (matriz.a * sueloY - matriz.b * sueloX) / determinante,
-  };
+// Traduce un clic de la Casa ampliada a la geometría que comprueban movimiento y servidor.
+export function reducirPuntoCasa(punto: Punto): Punto {
+  return { x: (punto.x - escalaCasa.desplazamientoX) / escalaCasa.horizontal, y: punto.y };
 }
 
 // Proyecta las coordenadas de Comunicación Social a una vista inclinada, manteniendo el suelo lógico.
@@ -109,6 +94,6 @@ export function actualizarPosiciones(posiciones: Readonly<Record<string, Punto>>
   }
   if (mensaje.tipo !== "mover" || mensaje.carga === null || typeof mensaje.carga !== "object") return posiciones;
   const punto = mensaje.carga as Record<string, unknown>;
-  if (typeof punto.x !== "number" || typeof punto.y !== "number" || !Number.isFinite(punto.x) || !Number.isFinite(punto.y) || punto.x < 0 || punto.x > anchoMundoCasa || punto.y < 0 || punto.y > altoMundoCasa) return posiciones;
+  if (typeof punto.x !== "number" || typeof punto.y !== "number" || !Number.isFinite(punto.x) || !Number.isFinite(punto.y) || punto.x < 0 || punto.x > anchoSala || punto.y < 0 || punto.y > altoSala) return posiciones;
   return { ...posiciones, [mensaje.origen]: { x: punto.x, y: punto.y } };
 }

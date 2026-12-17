@@ -1,29 +1,105 @@
 import {
-  anexosCroquisCasa,
   escenaCasaEstudiante,
   escenaComunicacionSocial,
-  factorMundoCasa,
-  guiasPodotactilesCasa,
   plantaCasaEstudiante,
   type EscenaSala,
   type VerticeSala,
   type ZonaEscena,
 } from "../../shared/src/dimensionesSalas.js";
-import { dibujarExteriorCasa } from "./escenaCasaDetalle.js";
-import {
-  dibujarTexturaSuelo,
-  rellenarMaterial,
-  recursosGraficosListos,
-  type NombreMaterialCasa,
-} from "./recursosGraficos.js";
+import { dibujarTexturaSuelo, recursosGraficosListos } from "./recursosGraficos.js";
 import { proyectarPuntoSala } from "./movimiento.js";
 
-// Colores de Comunicación Social. La Casa del Estudiante se traza con la geometría real del croquis.
-const colorZona: Record<"redaccion" | "cabina" | "estudio", string> = {
-  redaccion: "#efe4ca",
-  cabina: "#e5d7ba",
-  estudio: "#e8dfca",
+// Activa el diorama isométrico estilo Habbo para Comunicación Social.
+// Si se cambia a false, vuelve al plano clásico con paredes proyectadas.
+const USAR_DIORAMA_HABBO_COMUNICACION = true;
+
+// Lienzo lógico 16:9 del diorama de Comunicación Social (se escala a escena.ancho x escena.alto).
+const ANCHO_DIORAMA = 1000;
+const ALTO_DIORAMA = 560;
+
+// Proyección isométrica 2:1 estilo Habbo:
+// +u avanza abajo-derecha (\), +v avanza arriba-derecha (/), +z sube (↑).
+const ISO_OX = 128;
+const ISO_OY = 418;
+const ISO_SX = 27;
+const ISO_SY = 13.5;
+
+const H_MURO = 64;
+const H_VEST_BACK = 54;
+const H_DIV = 48;
+const H_CALADO = 52;
+const GROSOR_BASE = 13;
+
+// Paleta retro estilo Habbo fiel a las fotos de la Escuela de Comunicación Social.
+const PALETA = {
+  vacio: "#050709",
+  contorno: "#14171a",
+  contornoSuave: "rgba(20, 23, 26, 0.48)",
+  sombra: "rgba(10, 14, 18, 0.24)",
+  losaTope: "#c4c1b8",
+  losaIzq: "#949087",
+  losaDer: "#6b6861",
+  terrazoBase: "#a8a59d",
+  terrazoClaro: "#c6c3ba",
+  terrazoOscuro: "#8d8a82",
+  terrazoJunta: "rgba(38, 36, 32, 0.24)",
+  cremaClaro: "#e6dbc2",
+  cremaMedio: "#d3c6ab",
+  cremaSombra: "#b6a98e",
+  bloqueGris: "#a9aeb1",
+  bloqueGrisOsc: "#8a9094",
+  bloqueBlanco: "#deddd7",
+  bloqueBlancoLinea: "rgba(110, 114, 118, 0.36)",
+  maderaPanel: "#995c2d",
+  maderaPanelClaro: "#b37039",
+  maderaPanelOsc: "#6f3f1d",
+  maderaMarco: "#8a5328",
+  maderaPupitre: "#c3834a",
+  maderaPupitreOsc: "#8c5527",
+  ladrillo: "#ad5c3d",
+  ladrilloClaro: "#c16f4f",
+  ladrilloOsc: "#834229",
+  ladrilloMortero: "#4b2517",
+  caladoHueco: "#2a160e",
+  caladoLuz: "#d9b97e",
+  acusticoAzul: "#1e2e56",
+  acusticoAzulOsc: "#141f3d",
+  acusticoBlanco: "#e8e5dc",
+  alfombraRadio: "#8fa2ad",
+  alfombraRadioOsc: "#798c97",
+  cauchoControl: "#40464b",
+  cauchoPunto: "#535a61",
+  pisoSalon: "#c8c5bc",
+  pisoSalonLinea: "rgba(65, 62, 56, 0.22)",
+  rojoCaja: "#b82d26",
+  rojoCajaOsc: "#871c17",
+  vidrio: "rgba(168, 212, 224, 0.38)",
+  vidrioFuerte: "rgba(148, 198, 214, 0.56)",
+  verdeBin: "#5ba93b",
+  verdeBinOsc: "#3f7b26",
+  azulColumna: "#2a4d94",
+  azulColumnaOsc: "#1c366b",
+  metalClaro: "#cdd3d6",
+  metalMedio: "#8e969c",
+  metalOscuro: "#484e54",
+  verdeNavidad: "#2a6e34",
+  verdeNavidadClaro: "#3f914a",
+  rojoNavidad: "#c4302b",
+} as const;
+
+// Colores de Comunicación Social para el modo clásico de respaldo.
+const colorZona: Record<"redaccion" | "cabina" | "estudio", readonly [string, string]> = {
+  redaccion: ["#e8dfcc", "#cfc2a8"],
+  cabina: ["#667780", "#3f555f"],
+  estudio: ["#ddd5c1", "#b8aa91"],
 };
+
+function iso(u: number, v: number, z = 0): VerticeSala {
+  return [
+    ISO_OX + (u + v) * ISO_SX,
+    ISO_OY + (u - v) * ISO_SY - z,
+  ];
+}
 
 function trazar(
   contexto: CanvasRenderingContext2D,
@@ -41,39 +117,22 @@ function trazar(
   contexto.closePath();
 }
 
-function grosorVisible(contexto: CanvasRenderingContext2D, grosor: number): number {
-  const conTransform = contexto as CanvasRenderingContext2D & { getTransform?: () => { readonly a: number } };
-  const escala = typeof conTransform.getTransform === "function" ? Math.abs(conTransform.getTransform().a) : 1;
-  return grosor / Math.max(1, escala);
-}
-
 function pintarFigura(
   contexto: CanvasRenderingContext2D,
   vertices: readonly VerticeSala[],
-  relleno: string,
+  relleno: string | CanvasGradient,
   borde = "#1b3346",
   grosor = 2.5,
 ): void {
   trazar(contexto, vertices);
   contexto.fillStyle = relleno;
   contexto.fill();
-  contexto.strokeStyle = borde;
-  contexto.lineWidth = grosorVisible(contexto, grosor);
-  contexto.stroke();
-}
-
-// Levanta una pared desde el borde del plano: la base permanece en las coordenadas de movimiento.
-function pintarPared(
-  contexto: CanvasRenderingContext2D,
-  desde: VerticeSala,
-  hasta: VerticeSala,
-  altura: number,
-  color: string,
-): void {
-  pintarFigura(contexto, [desde, hasta, [hasta[0], hasta[1] - altura], [desde[0], desde[1] - altura]], color, "#796a58", 1.5);
-  contexto.strokeStyle = "#fff4db";
-  contexto.lineWidth = 3;
-  segmento(contexto, [desde[0], desde[1] - altura], [hasta[0], hasta[1] - altura]);
+  if (grosor > 0) {
+    contexto.strokeStyle = borde;
+    contexto.lineWidth = grosor;
+    contexto.lineJoin = "round";
+    contexto.stroke();
+  }
 }
 
 function segmento(
@@ -85,6 +144,18 @@ function segmento(
   contexto.moveTo(desde[0], desde[1]);
   contexto.lineTo(hasta[0], hasta[1]);
   contexto.stroke();
+}
+
+function gradienteLineal(
+  contexto: CanvasRenderingContext2D,
+  desde: VerticeSala,
+  hasta: VerticeSala,
+  paradas: readonly (readonly [posicion: number, color: string])[],
+): string | CanvasGradient {
+  if (typeof contexto.createLinearGradient !== "function") return paradas[0]?.[1] ?? "#ffffff";
+  const gradiente = contexto.createLinearGradient(desde[0], desde[1], hasta[0], hasta[1]);
+  for (const [posicion, color] of paradas) gradiente.addColorStop(posicion, color);
+  return gradiente;
 }
 
 function entre(desde: VerticeSala, hasta: VerticeSala, avance: number): VerticeSala {
@@ -131,538 +202,1311 @@ function polilineaInterlineada(
   }
 }
 
-// Recorta segmentos verticales dentro de un polígono convexo para las áreas restringidas y el piso.
-function corteVertical(
-  poligono: readonly VerticeSala[],
-  x: number,
-  margen = 5,
-): readonly [VerticeSala, VerticeSala] | null {
-  const cortes: number[] = [];
-  for (let indice = 0; indice < poligono.length; indice += 1) {
-    const desde = poligono[indice];
-    const hasta = poligono[(indice + 1) % poligono.length];
-    if (desde === undefined || hasta === undefined || desde[0] === hasta[0]) continue;
-    const cruza = (desde[0] <= x && hasta[0] >= x) || (hasta[0] <= x && desde[0] >= x);
-    if (!cruza) continue;
-    const avance = (x - desde[0]) / (hasta[0] - desde[0]);
-    cortes.push(desde[1] + avance * (hasta[1] - desde[1]));
-  }
-  if (cortes.length < 2) return null;
-  cortes.sort((primero, segundo) => primero - segundo);
-  const arriba = cortes[0];
-  const abajo = cortes[cortes.length - 1];
-  if (arriba === undefined || abajo === undefined || abajo - arriba < margen * 2 + 4) return null;
-  return [
-    [x, arriba + margen],
-    [x, abajo - margen],
-  ];
+// Levanta un prisma isométrico con caras visibles -v (izq.), +u (der.) y +z (tope).
+function boxIso(
+  ctx: CanvasRenderingContext2D,
+  u: number,
+  v: number,
+  z: number,
+  du: number,
+  dv: number,
+  dz: number,
+  colorTope: string,
+  colorIzq: string,
+  colorDer: string,
+  borde = PALETA.contorno,
+  grosor = 1.1,
+): void {
+  const p000 = iso(u, v, z);
+  const p100 = iso(u + du, v, z);
+  const p110 = iso(u + du, v + dv, z);
+  const p001 = iso(u, v, z + dz);
+  const p101 = iso(u + du, v, z + dz);
+  const p111 = iso(u + du, v + dv, z + dz);
+  const p011 = iso(u, v + dv, z + dz);
+
+  // Cara frontal izquierda (-v, corre \).
+  pintarFigura(ctx, [p001, p101, p100, p000], colorIzq, borde, grosor);
+  // Cara frontal derecha (+u, corre /).
+  pintarFigura(ctx, [p101, p111, p110, p100], colorDer, borde, grosor);
+  // Cara superior (+z).
+  pintarFigura(ctx, [p001, p101, p111, p011], colorTope, borde, grosor);
 }
 
-// Escribe una etiqueta legible con pastilla clara opcional para no perderse sobre escalones.
-function etiquetaConFondo(
-  contexto: CanvasRenderingContext2D,
-  texto: string,
+// Transformación local sobre una pared paralela a +v (u constante, corre /).
+function enPlanoU(
+  ctx: CanvasRenderingContext2D,
+  u: number,
+  vMin: number,
+  vMax: number,
+  zBottom: number,
+  zTop: number,
+  dibujar: (w: number, h: number) => void,
+): void {
+  const [ox, oy] = iso(u, vMin, zTop);
+  const w = (vMax - vMin) * ISO_SX;
+  const h = zTop - zBottom;
+  ctx.save();
+  ctx.transform(1, -0.5, 0, 1, ox, oy);
+  dibujar(w, h);
+  ctx.restore();
+}
+
+// Transformación local sobre una pared paralela a +u (v constante, corre \).
+function enPlanoV(
+  ctx: CanvasRenderingContext2D,
+  v: number,
+  uMin: number,
+  uMax: number,
+  zBottom: number,
+  zTop: number,
+  dibujar: (w: number, h: number) => void,
+): void {
+  const [ox, oy] = iso(uMin, v, zTop);
+  const w = (uMax - uMin) * ISO_SX;
+  const h = zTop - zBottom;
+  ctx.save();
+  ctx.transform(1, 0.5, 0, 1, ox, oy);
+  dibujar(w, h);
+  ctx.restore();
+}
+
+// Dibuja la textura de ladrillo running-bond en coordenadas locales de pared.
+function ladrillosLocal(
+  ctx: CanvasRenderingContext2D,
   x: number,
   y: number,
-  anchoFondo: number,
-  colorTexto = "#172c3d",
+  w: number,
+  h: number,
+  altoHilada = 4.6,
+  anchoLadrillo = 10,
 ): void {
-  contexto.fillStyle = "#ffffffd8";
-  contexto.fillRect(x - anchoFondo / 2, y - 9, anchoFondo, 18);
-  contexto.fillStyle = colorTexto;
-  contexto.fillText(texto, x, y);
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(x, y, w, h);
+  ctx.clip();
+
+  ctx.fillStyle = PALETA.ladrillo;
+  ctx.fillRect(x, y, w, h);
+
+  const filas = Math.ceil(h / altoHilada);
+  for (let fila = 0; fila < filas; fila += 1) {
+    const ry = y + fila * altoHilada;
+    const offset = fila % 2 === 0 ? 0 : anchoLadrillo / 2;
+    for (let cx = x - offset; cx < x + w; cx += anchoLadrillo) {
+      const hsh = Math.abs(Math.sin(fila * 19.31 + cx * 73.17)) % 1;
+      ctx.fillStyle =
+        hsh > 0.7 ? PALETA.ladrilloClaro : hsh < 0.28 ? PALETA.ladrilloOsc : PALETA.ladrillo;
+      ctx.fillRect(cx + 0.5, ry + 0.5, anchoLadrillo - 1, altoHilada - 1);
+    }
+    ctx.strokeStyle = PALETA.ladrilloMortero;
+    ctx.lineWidth = 0.6;
+    segmento(ctx, [x, ry], [x + w, ry]);
+  }
+  ctx.restore();
 }
 
-// Abanico de cintas de terrazo crema/beige y paños alternos grises tal como se ven desde la Entrada 1 (Fotos 1-A y 1-B).
-function dibujarCintasTerrazoSalon(contexto: CanvasRenderingContext2D, ampliada: boolean): void {
-  const foco: VerticeSala = [712, 198];
-  const destinos: readonly VerticeSala[] = [
-    [412, 146],
-    [438, 192],
-    [466, 246],
-    [496, 304],
-    [535, 368],
-    [588, 434],
-    [654, 462],
-  ];
-  for (let i = 0; i < destinos.length - 1; i += 1) {
-    const d1 = destinos[i];
-    const d2 = destinos[i + 1];
-    if (d1 === undefined || d2 === undefined) continue;
-    const pano: readonly VerticeSala[] = [
-      entre(foco, d1, 0.04),
-      d1,
-      d2,
-      entre(foco, d2, 0.04),
-    ];
-    if (i % 2 === 1) {
-      contexto.save();
-      trazar(contexto, pano);
-      contexto.clip();
-      if (!rellenarMaterial(contexto, "terrazoOscuro", 350, 120, 400, 380, "plano")) {
-        contexto.fillStyle = "rgba(130, 124, 112, 0.16)";
-        contexto.fill();
-      }
-      contexto.restore();
+// Dibuja paneles verticales de madera (tablestacado inferior de cabina y estudio).
+function maderaVerticalLocal(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+): void {
+  ctx.fillStyle = PALETA.maderaPanel;
+  ctx.fillRect(x, y, w, h);
+  for (let cx = x; cx < x + w; cx += 4) {
+    const idx = Math.floor((cx - x) / 4);
+    ctx.fillStyle = idx % 3 === 0 ? PALETA.maderaPanelClaro : PALETA.maderaPanel;
+    ctx.fillRect(cx, y, 2.8, h);
+    ctx.fillStyle = PALETA.maderaPanelOsc;
+    ctx.fillRect(cx + 3, y, 0.9, h);
+  }
+  ctx.fillStyle = "#5c3416";
+  ctx.fillRect(x, y, w, 2);
+  ctx.fillRect(x, y + h - 2.2, w, 2.2);
+}
+
+// Dibuja bloques de concreto pintados (blanco en cabina, gris en salón).
+function bloquesLocal(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  colorBase: string,
+  colorLinea: string,
+): void {
+  ctx.fillStyle = colorBase;
+  ctx.fillRect(x, y, w, h);
+  ctx.strokeStyle = colorLinea;
+  ctx.lineWidth = 0.7;
+  const alto = 6.5;
+  const ancho = 13;
+  for (let fila = 0; fila * alto < h; fila += 1) {
+    const ry = y + fila * alto;
+    segmento(ctx, [x, ry], [x + w, ry]);
+    const offset = fila % 2 === 0 ? 0 : ancho / 2;
+    for (let cx = x + offset; cx < x + w; cx += ancho) {
+      segmento(ctx, [cx, ry], [cx, Math.min(y + h, ry + alto)]);
     }
-    // Cinta de granito crema claro que separa los paños de terrazo (muy visible en las 3 fotos de Entrada 1).
-    const cintaA1 = entre(d1, d2, -0.05);
-    const cintaA2 = entre(d1, d2, 0.09);
-    const cintaF1 = entre(foco, cintaA1, 0.06);
-    const cintaF2 = entre(foco, cintaA2, 0.06);
-    trazar(contexto, [cintaF1, cintaA1, cintaA2, cintaF2]);
-    contexto.fillStyle = ampliada ? "rgba(245, 236, 214, 0.78)" : "rgba(255, 250, 240, 0.45)";
-    contexto.fill();
-    contexto.strokeStyle = "rgba(116, 108, 95, 0.4)";
-    contexto.lineWidth = grosorVisible(contexto, 0.9);
-    contexto.stroke();
+  }
+}
+
+// Dibuja un rectángulo de suelo moteado tipo terrazo dentro de un área (u, v).
+function pisoTerrazoIso(
+  ctx: CanvasRenderingContext2D,
+  u0: number,
+  v0: number,
+  u1: number,
+  v1: number,
+): void {
+  ctx.save();
+  trazar(ctx, [iso(u0, v0, 0), iso(u1, v0, 0), iso(u1, v1, 0), iso(u0, v1, 0)]);
+  ctx.fillStyle = PALETA.terrazoBase;
+  ctx.fill();
+  ctx.clip();
+
+  // Bandas perimetrales crema claras del terrazo real.
+  pintarFigura(
+    ctx,
+    [iso(u0 + 0.35, v0 + 0.35, 0), iso(u1 - 0.35, v0 + 0.35, 0), iso(u1 - 0.35, v1 - 0.35, 0), iso(u0 + 0.35, v1 - 0.35, 0)],
+    PALETA.terrazoClaro,
+    PALETA.terrazoJunta,
+    0.8,
+  );
+
+  // Juntas de baldosa.
+  ctx.strokeStyle = PALETA.terrazoJunta;
+  ctx.lineWidth = 0.85;
+  for (let u = Math.ceil(u0); u <= u1; u += 1.4) {
+    segmento(ctx, iso(u, v0, 0), iso(u, v1, 0));
+  }
+  for (let v = Math.ceil(v0); v <= v1; v += 1.4) {
+    segmento(ctx, iso(u0, v, 0), iso(u1, v, 0));
   }
 
-  if (ampliada) {
-    // Juntas transversales finas de dilatación en el terrazo y haz cálido de sol entrando por Puerta 1.
-    contexto.strokeStyle = "rgba(115, 109, 98, 0.25)";
-    contexto.lineWidth = grosorVisible(contexto, 0.8);
-    for (const avance of [0.22, 0.44, 0.66, 0.85]) {
-      segmento(
-        contexto,
-        entre(foco, [420, 160], avance),
-        entre(foco, [645, 450], avance),
-      );
+  // Moteado determinista fino estilo pixel art.
+  ctx.fillStyle = "rgba(38, 36, 32, 0.24)";
+  for (let u = u0 + 0.1; u < u1; u += 0.36) {
+    for (let v = v0 + 0.1; v < v1; v += 0.36) {
+      const s = Math.sin(u * 41.3 + v * 27.9);
+      if (s > 0.15) {
+        const pt = iso(u + s * 0.08, v - s * 0.06, 0);
+        ctx.fillRect(Math.round(pt[0]), Math.round(pt[1]), 1.3, 1.3);
+      }
     }
-    trazar(contexto, [
-      [698, 184],
-      [718, 214],
-      [592, 242],
-      [568, 206],
+  }
+  ctx.restore();
+}
+
+// Dibuja un canto de losa inferior en el borde derecho (+u) o frontal (-v).
+function losaBordeU(
+  ctx: CanvasRenderingContext2D,
+  u: number,
+  v0: number,
+  v1: number,
+  grosor = GROSOR_BASE,
+): void {
+  const a = iso(u, v0, 0);
+  const b = iso(u, v1, 0);
+  pintarFigura(ctx, [a, b, [b[0], b[1] + grosor], [a[0], a[1] + grosor]], PALETA.losaDer, PALETA.contorno, 1.15);
+}
+
+function losaBordeV(
+  ctx: CanvasRenderingContext2D,
+  v: number,
+  u0: number,
+  u1: number,
+  grosor = GROSOR_BASE,
+): void {
+  const a = iso(u0, v, 0);
+  const b = iso(u1, v, 0);
+  pintarFigura(ctx, [a, b, [b[0], b[1] + grosor], [a[0], a[1] + grosor]], PALETA.losaIzq, PALETA.contorno, 1.15);
+}
+
+// Tapa/coronación fina gris claro en el borde superior de las paredes cutaway.
+function coronacionParedU(
+  ctx: CanvasRenderingContext2D,
+  u: number,
+  v0: number,
+  v1: number,
+  z: number,
+  espesor = 0.18,
+): void {
+  pintarFigura(
+    ctx,
+    [iso(u - espesor, v0, z), iso(u, v0, z), iso(u, v1, z), iso(u - espesor, v1, z)],
+    PALETA.losaTope,
+    PALETA.contorno,
+    1.0,
+  );
+}
+
+function coronacionParedV(
+  ctx: CanvasRenderingContext2D,
+  v: number,
+  u0: number,
+  u1: number,
+  z: number,
+  espesor = 0.18,
+): void {
+  pintarFigura(
+    ctx,
+    [iso(u0, v, z), iso(u1, v, z), iso(u1, v + espesor, z), iso(u0, v + espesor, z)],
+    PALETA.losaTope,
+    PALETA.contorno,
+    1.0,
+  );
+}
+
+// ---- Salón de clases (final del pasillo): bloque gris, pared de ladrillo, pizarra y pupitres ----
+function dibujarPupitre(ctx: CanvasRenderingContext2D, u: number, v: number): void {
+  const [x, y] = iso(u, v, 0);
+  ctx.save();
+  ctx.translate(Math.round(x), Math.round(y));
+
+  // Sombra suave bajo el pupitre.
+  ctx.fillStyle = PALETA.sombra;
+  ctx.beginPath();
+  ctx.ellipse(0, 2, 12, 5.5, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Patas metálicas negras.
+  ctx.strokeStyle = PALETA.contorno;
+  ctx.lineWidth = 1.6;
+  segmento(ctx, [-8, 1], [-8, -11]);
+  segmento(ctx, [8, -2], [8, -13]);
+  segmento(ctx, [-2, 4], [-2, -9]);
+  segmento(ctx, [4, 2], [4, -10]);
+
+  // Asiento de madera (orientado hacia +v, arriba-derecha hacia la pizarra).
+  pintarFigura(ctx, [[-8, -9], [1, -13], [8, -9], [-1, -5]], PALETA.maderaPupitreOsc, PALETA.contorno, 0.9);
+  // Respaldo inclinado atrás (-v).
+  pintarFigura(ctx, [[-9, -9], [-2, -5], [-2, -16], [-9, -20]], PALETA.maderaPupitre, PALETA.contorno, 0.95);
+  // Paleta/brazo de escritura a la derecha (+u).
+  pintarFigura(ctx, [[-1, -13], [9, -18], [13, -15], [3, -10]], PALETA.maderaPupitre, PALETA.contorno, 0.95);
+
+  ctx.restore();
+}
+
+function dibujarSalonClases(ctx: CanvasRenderingContext2D): void {
+  const u0 = 0.6;
+  const u1 = 7.0;
+  const v0 = 16.2;
+  const v1 = 21.4;
+
+  // Losa exterior visible derecha.
+  losaBordeU(ctx, u1, v0, v1);
+
+  // Piso claro cuadriculado del salón.
+  ctx.save();
+  trazar(ctx, [iso(u0, v0, 0), iso(u1, v0, 0), iso(u1, v1, 0), iso(u0, v1, 0)]);
+  ctx.fillStyle = PALETA.pisoSalon;
+  ctx.fill();
+  ctx.clip();
+  ctx.strokeStyle = PALETA.pisoSalonLinea;
+  ctx.lineWidth = 0.85;
+  for (let u = u0; u <= u1; u += 1.0) segmento(ctx, iso(u, v0, 0), iso(u, v1, 0));
+  for (let v = v0; v <= v1; v += 1.0) segmento(ctx, iso(u0, v, 0), iso(u1, v, 0));
+  pintarFigura(ctx, [iso(u0, v0, 0), iso(u0 + 0.6, v0, 0), iso(u0 + 0.6, v1, 0), iso(u0, v1, 0)], PALETA.sombra, PALETA.sombra, 0);
+  pintarFigura(ctx, [iso(u0, v1 - 0.6, 0), iso(u1, v1 - 0.6, 0), iso(u1, v1, 0), iso(u0, v1, 0)], PALETA.sombra, PALETA.sombra, 0);
+  ctx.restore();
+  pintarFigura(ctx, [iso(u0, v0, 0), iso(u1, v0, 0), iso(u1, v1, 0), iso(u0, v1, 0)], "rgba(0,0,0,0)", PALETA.contorno, 1.15);
+
+  // Pared izquierda de bloques grises (u = 0.6).
+  enPlanoU(ctx, u0, v0, v1, 0, H_MURO, (w, h) => {
+    bloquesLocal(ctx, 0, 0, w, h, PALETA.bloqueGris, "rgba(70, 74, 78, 0.35)");
+    ctx.strokeStyle = PALETA.contorno;
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(0, 0, w, h);
+  });
+
+  // Pared de ladrillo del fondo (v = 21.4) con pizarra blanca, barra superior y columna negra.
+  enPlanoV(ctx, v1, u0, u1, 0, H_MURO, (w, h) => {
+    ladrillosLocal(ctx, 0, 0, w, h, 4.6, 10.5);
+
+    // Columna vertical negra cerca del borde derecho.
+    ctx.fillStyle = "#202428";
+    ctx.fillRect(w - 30, 0, 8, h);
+
+    // Pizarra blanca acrílica con marco metálico.
+    const px = 28;
+    const py = 18;
+    const pw = 96;
+    const ph = 32;
+    ctx.fillStyle = "#c7cdd1";
+    ctx.fillRect(px - 2, py - 2, pw + 4, ph + 4);
+    ctx.fillStyle = "#f2f4f5";
+    ctx.fillRect(px, py, pw, ph);
+    ctx.strokeStyle = PALETA.contorno;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(px - 2, py - 2, pw + 4, ph + 4);
+    // Bandeja de marcadores.
+    ctx.fillStyle = "#7a8288";
+    ctx.fillRect(px + 20, py + ph + 1, 52, 2.5);
+
+    // Barra negra/proyector sobre la pizarra.
+    ctx.fillStyle = "#1c2024";
+    ctx.fillRect(px + pw / 2 - 14, py - 10, 28, 4.5);
+    ctx.fillStyle = "#52585e";
+    ctx.fillRect(px + pw / 2 - 1, 0, 2, py - 10);
+
+    // Pequeño aviso blanco a la derecha.
+    ctx.fillStyle = "#f0ede6";
+    ctx.fillRect(w - 19, 26, 9, 13);
+    ctx.strokeRect(w - 19, 26, 9, 13);
+
+    ctx.strokeStyle = PALETA.contorno;
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(0, 0, w, h);
+  });
+
+  // Coronaciones superiores.
+  coronacionParedU(ctx, u0, v0, v1, H_MURO);
+  coronacionParedV(ctx, v1, u0, u1, H_MURO);
+
+  // Dos filas de pupitres de madera y metal negro (ordenados del fondo hacia el frente).
+  const filasV = [20.1, 18.8, 17.5];
+  const colsU = [2.4, 3.8, 5.2, 6.2];
+  for (const fv of filasV) {
+    for (const cu of colsU) {
+      if (fv === 17.5 && cu < 3.6) continue;
+      dibujarPupitre(ctx, cu, fv);
+    }
+  }
+}
+
+// ---- Estudio de radio: alfombra azul-gris, paneles acústicos, mesa curva y 3 micrófonos ----
+function dibujarMesaEstudioCurva(ctx: CanvasRenderingContext2D): void {
+  // Dos pedestales cilíndricos acanalados de madera.
+  const drawPedestal = (u: number, v: number): void => {
+    const [cx, cyBase] = iso(u, v, 0);
+    const [, cyTop] = iso(u, v, 15);
+    const r = 13;
+    ctx.save();
+    ctx.fillStyle = PALETA.sombra;
+    ctx.beginPath();
+    ctx.ellipse(cx, cyBase + 2, r + 4, 7, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    const grad = gradienteLineal(ctx, [cx - r, 0], [cx + r, 0], [
+      [0, "#6d401c"],
+      [0.35, "#bc7c44"],
+      [0.75, "#945a2a"],
+      [1, "#5c3416"],
     ]);
-    contexto.fillStyle = "rgba(255, 248, 220, 0.26)";
-    contexto.fill();
-  }
-}
+    ctx.fillStyle = grad;
+    ctx.strokeStyle = PALETA.contorno;
+    ctx.lineWidth = 1.05;
+    ctx.beginPath();
+    ctx.rect(cx - r, cyTop, r * 2, cyBase - cyTop);
+    ctx.fill();
+    ctx.stroke();
 
-// Banda podotáctil ocre con doble hilera de guiones antideslizantes negros (Fotos 3 y 4).
-function dibujarEscalonesPodotactiles(
-  contexto: CanvasRenderingContext2D,
-  izqInicio: VerticeSala,
-  izqFin: VerticeSala,
-  derInicio: VerticeSala,
-  derFin: VerticeSala,
-  ampliada: boolean,
-): void {
-  for (const avance of [0.34, 0.64, 0.9]) {
-    const a = entre(izqInicio, izqFin, avance);
-    const b = entre(derInicio, derFin, avance);
-    const aInf = entre(izqInicio, izqFin, Math.max(0, avance - 0.09));
-    const bInf = entre(derInicio, derFin, Math.max(0, avance - 0.09));
+    // Base redonda inferior.
+    ctx.beginPath();
+    ctx.ellipse(cx, cyBase, r + 2, 5.5, 0, 0, Math.PI);
+    ctx.fillStyle = "#8a5328";
+    ctx.fill();
+    ctx.stroke();
 
-    // Contrahuella sombreada del escalón para lectura 3D clara.
-    trazar(contexto, [aInf, bInf, b, a]);
-    contexto.fillStyle = "rgba(92, 84, 72, 0.24)";
-    contexto.fill();
-
-    // Franja ocre podotáctil sobre el borde del peldaño.
-    contexto.strokeStyle = "#cab082";
-    contexto.lineWidth = grosorVisible(contexto, ampliada ? 4.2 : 2);
-    segmento(contexto, a, b);
-
-    if (ampliada) {
-      contexto.strokeStyle = "#2d2a26";
-      contexto.lineWidth = grosorVisible(contexto, 1.3);
-      polilineaInterlineada(contexto, [a, b], 6, 4);
-      const a2 = entre(izqInicio, izqFin, Math.min(1, avance + 0.03));
-      const b2 = entre(derInicio, derFin, Math.min(1, avance + 0.03));
-      polilineaInterlineada(contexto, [a2, b2], 6, 4);
+    // Ranuras verticales (acanalado).
+    ctx.strokeStyle = "rgba(60, 32, 12, 0.45)";
+    ctx.lineWidth = 0.8;
+    for (let dx = -9; dx <= 9; dx += 4.5) {
+      segmento(ctx, [cx + dx, cyTop + 1], [cx + dx, cyBase]);
     }
-  }
-}
+    ctx.restore();
+  };
 
-// Franjas decorativas color vino/terracota sobre el terrazo de la plataforma alta (Fotos 3 y 4).
-function dibujarCintasVinoPlataforma(contexto: CanvasRenderingContext2D): void {
-  contexto.save();
-  trazar(contexto, plantaCasaEstudiante.plataforma);
-  contexto.clip();
-  const cintas: readonly (readonly VerticeSala[])[] = [
-    [
-      [284, 314],
-      [444, 374],
-      [454, 367],
-      [292, 305],
-    ],
-    [
-      [302, 290],
-      [476, 354],
-      [485, 347],
-      [310, 281],
-    ],
-  ];
-  for (const cinta of cintas) {
-    trazar(contexto, cinta);
-    contexto.fillStyle = "#6f332b";
-    contexto.fill();
-  }
-  contexto.restore();
-}
+  // Cables discretos sobre la alfombra antes de los pedestales.
+  ctx.save();
+  ctx.strokeStyle = "#1c2024";
+  ctx.lineWidth = 1.1;
+  ctx.beginPath();
+  const c0 = iso(-0.7, 13.0, 0);
+  const c1 = iso(1.4, 13.7, 0);
+  const c2 = iso(2.5, 12.6, 0);
+  ctx.moveTo(c0[0], c0[1]);
+  ctx.quadraticCurveTo(c1[0] - 8, c1[1] + 6, c2[0], c2[1]);
+  ctx.moveTo(c0[0] + 18, c0[1] - 8);
+  ctx.quadraticCurveTo(c1[0] + 4, c1[1] + 10, c2[0], c2[1] - 4);
+  ctx.stroke();
+  ctx.restore();
 
-// Banda marrón continua y guiones negros podotáctiles de la rampa (Fotos 3 y 4).
-function dibujarFranjasRampa(contexto: CanvasRenderingContext2D): void {
-  contexto.save();
-  trazar(contexto, plantaCasaEstudiante.rampaContorno);
-  contexto.clip();
-  for (const guia of guiasPodotactilesCasa) {
-    contexto.strokeStyle = guia.solida ? "#9d6b43" : "#2f2c28";
-    contexto.lineWidth = grosorVisible(contexto, guia.solida ? 2.6 : 1.3);
-    if (guia.solida) {
-      const primero = guia.puntos[0];
-      if (primero === undefined) continue;
-      contexto.beginPath();
-      contexto.moveTo(primero[0], primero[1]);
-      for (let indice = 1; indice < guia.puntos.length; indice += 1) {
-        const punto = guia.puntos[indice];
-        if (punto === undefined) continue;
-        contexto.lineTo(punto[0], punto[1]);
+  // Sillas traseras de locución.
+  const dibujarSillaRadio = (u: number, v: number, colorTela = "#6e7478"): void => {
+    const [sx, sy] = iso(u, v, 0);
+    ctx.save();
+    ctx.strokeStyle = PALETA.contorno;
+    ctx.lineWidth = 1.4;
+    segmento(ctx, [sx - 5, sy], [sx - 4, sy - 8]);
+    segmento(ctx, [sx + 5, sy], [sx + 4, sy - 8]);
+    segmento(ctx, [sx, sy + 2], [sx, sy - 7]);
+    pintarFigura(ctx, [[sx - 7, sy - 8], [sx + 1, sy - 12], [sx + 8, sy - 8], [sx, sy - 4]], colorTela, PALETA.contorno, 0.95);
+    pintarFigura(ctx, [[sx - 7, sy - 8], [sx - 7, sy - 18], [sx + 1, sy - 22], [sx + 1, sy - 12]], "#585e62", PALETA.contorno, 0.95);
+    ctx.restore();
+  };
+
+  dibujarSillaRadio(-1.45, 11.7);
+  dibujarSillaRadio(-1.45, 13.4);
+  dibujarSillaRadio(-1.15, 14.9);
+
+  drawPedestal(-0.6, 11.8);
+  drawPedestal(-0.2, 14.2);
+
+  // Tapa curva tipo riñón (canto de madera + superficie crema).
+  const dibujarFormaCurva = (dz: number, relleno: string, grosorBorde: number): void => {
+    const pts: VerticeSala[] = [
+      iso(-1.3, 10.9, dz),
+      iso(-1.25, 12.1, dz),
+      iso(-1.1, 13.2, dz),
+      iso(-1.25, 14.3, dz),
+      iso(-0.85, 15.1, dz),
+      iso(0.2, 14.9, dz),
+      iso(0.65, 14.0, dz),
+      iso(0.15, 13.1, dz),
+      iso(0.25, 12.1, dz),
+      iso(-0.2, 10.95, dz),
+    ];
+    const p0 = pts[0];
+    if (p0 === undefined) return;
+    ctx.beginPath();
+    ctx.moveTo(p0[0], p0[1]);
+    for (let i = 1; i < pts.length; i += 1) {
+      const p = pts[i];
+      const next = pts[(i + 1) % pts.length];
+      if (p !== undefined && next !== undefined) {
+        ctx.quadraticCurveTo(p[0], p[1], (p[0] + next[0]) / 2, (p[1] + next[1]) / 2);
       }
-      contexto.stroke();
-    } else {
-      polilineaInterlineada(contexto, guia.puntos, 8, 6);
     }
+    ctx.closePath();
+    ctx.fillStyle = relleno;
+    ctx.fill();
+    ctx.strokeStyle = PALETA.contorno;
+    ctx.lineWidth = grosorBorde;
+    ctx.stroke();
+  };
+
+  dibujarFormaCurva(15, PALETA.maderaPupitreOsc, 1.15);
+  dibujarFormaCurva(18, "#f0ece0", 1.1);
+
+  // 3 brazos articulados de micrófono + audífonos sobre la mesa.
+  const mics: readonly (readonly [number, number])[] = [
+    [-0.65, 11.6],
+    [-0.5, 13.0],
+    [-0.35, 14.35],
+  ];
+  ctx.save();
+  for (const [mu, mv] of mics) {
+    const base = iso(mu, mv, 18.5);
+    const codo = [base[0] - 5, base[1] - 11] as const;
+    const punta = [base[0] + 4, base[1] - 16] as const;
+    ctx.strokeStyle = PALETA.contorno;
+    ctx.lineWidth = 2.0;
+    segmento(ctx, base, codo);
+    segmento(ctx, codo, punta);
+    // Cápsula del micrófono.
+    ctx.fillStyle = "#22262a";
+    ctx.beginPath();
+    ctx.ellipse(punta[0], punta[1], 3.2, 2.0, -0.4, 0, Math.PI * 2);
+    ctx.fill();
+    // Audífonos pequeños descansando sobre la mesa.
+    ctx.strokeStyle = "#1c2024";
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(base[0] + 9, base[1] - 1, 3.6, Math.PI, 0);
+    ctx.stroke();
   }
-  contexto.restore();
+  ctx.restore();
 }
 
-// Referencia lateral para el croquis plano no proyectado.
-function dibujarLeyendaCasaEstudiante(contexto: CanvasRenderingContext2D): void {
-  const x = 766;
-  const y = 56;
-  const ancho = 178;
-  const alto = 166;
-  contexto.fillStyle = "#f8fbfd";
-  contexto.fillRect(x, y, ancho, alto);
-  contexto.strokeStyle = "#b8cad8";
-  contexto.lineWidth = 1.5;
-  contexto.strokeRect(x, y, ancho, alto);
+function dibujarEstudioRadio(ctx: CanvasRenderingContext2D): void {
+  const u0 = -3.4;
+  const u1 = 3.8;
+  const v0 = 9.8;
+  const v1 = 15.8;
 
-  contexto.textAlign = "left";
-  contexto.textBaseline = "middle";
-  contexto.font = "bold 12px sans-serif";
-  contexto.fillStyle = "#172c3d";
-  contexto.fillText("Espacios del recinto", x + 12, y + 18);
+  // Alfombra azul-gris con moteado suave.
+  ctx.save();
+  trazar(ctx, [iso(u0, v0, 0), iso(u1, v0, 0), iso(u1, v1, 0), iso(u0, v1, 0)]);
+  ctx.fillStyle = PALETA.alfombraRadio;
+  ctx.fill();
+  ctx.clip();
+  ctx.fillStyle = PALETA.alfombraRadioOsc;
+  for (let u = u0 + 0.2; u < u1; u += 0.45) {
+    for (let v = v0 + 0.2; v < v1; v += 0.45) {
+      const s = Math.sin(u * 17 + v * 31);
+      if (s > 0.25) {
+        const pt = iso(u, v, 0);
+        ctx.fillRect(Math.round(pt[0]), Math.round(pt[1]), 1.6, 1.2);
+      }
+    }
+  }
+  pintarFigura(ctx, [iso(u0, v0, 0), iso(u0 + 0.5, v0, 0), iso(u0 + 0.5, v1, 0), iso(u0, v1, 0)], PALETA.sombra, PALETA.sombra, 0);
+  ctx.restore();
+  pintarFigura(ctx, [iso(u0, v0, 0), iso(u1, v0, 0), iso(u1, v1, 0), iso(u0, v1, 0)], "rgba(0,0,0,0)", PALETA.contorno, 1.15);
 
-  contexto.font = "11px sans-serif";
-  const filas: readonly [color: string, borde: string, rotulo: string][] = [
-    ["#efe4ca", "#9a896d", "Nivel de suelo"],
-    ["#ddd2b9", "#9c8c70", "Plataforma (+3 esc.)"],
-    ["#d5c3a5", "#9c8c70", "Acceso (+3 esc.)"],
-    ["#d8ddcb", "#96a58c", "Rampa"],
-    ["#b8c9a7", "#718a69", "NO (restringido)"],
-  ];
-  filas.forEach(([relleno, borde, rotulo], indice) => {
-    const filaY = y + 42 + indice * 26;
-    contexto.fillStyle = relleno;
-    contexto.fillRect(x + 12, filaY - 7, 16, 14);
-    contexto.strokeStyle = borde;
-    contexto.lineWidth = 1.5;
-    contexto.strokeRect(x + 12, filaY - 7, 16, 14);
-    contexto.fillStyle = "#243b4d";
-    contexto.fillText(rotulo, x + 35, filaY);
+  const panelizadoAcustico = (w: number, h: number): void => {
+    // Franja superior de paneles acústicos alternados azul marino / blanco.
+    ctx.fillStyle = "#d9d6ce";
+    ctx.fillRect(0, 0, w, h - 22);
+    const anchoPanel = 22;
+    const gap = 8;
+    for (let px = 6, idx = 0; px + anchoPanel < w; px += anchoPanel + gap, idx += 1) {
+      ctx.fillStyle = idx % 2 === 0 ? PALETA.acusticoAzul : PALETA.acusticoBlanco;
+      ctx.fillRect(px, 9, anchoPanel, h - 34);
+      ctx.strokeStyle = PALETA.contorno;
+      ctx.lineWidth = 0.85;
+      ctx.strokeRect(px, 9, anchoPanel, h - 34);
+    }
+    // Tablestacado inferior de madera.
+    maderaVerticalLocal(ctx, 0, h - 22, w, 22);
+    ctx.strokeStyle = PALETA.contorno;
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(0, 0, w, h);
+  };
+
+  // Paredes traseras del estudio.
+  enPlanoU(ctx, u0, v0, v1, 0, H_MURO, panelizadoAcustico);
+  enPlanoV(ctx, v1, u0, u1, 0, H_MURO, panelizadoAcustico);
+  coronacionParedU(ctx, u0, v0, v1, H_MURO);
+  coronacionParedV(ctx, v1, u0, u1, H_MURO);
+
+  // Banco largo de madera pegado a la pared derecha del estudio.
+  boxIso(ctx, 0.9, 14.9, 0, 2.3, 0.6, 12, PALETA.maderaPupitre, PALETA.maderaPupitreOsc, "#6a3e1a");
+
+  // Mesa curva de locución + micrófonos + sillas + cables.
+  dibujarMesaEstudioCurva(ctx);
+}
+
+// ---- Cabina de control: caucho negro moteado, consola de audio, monitores y ventanas ----
+function dibujarCabinaControl(ctx: CanvasRenderingContext2D): void {
+  const u0 = -2.2;
+  const u1 = 3.8;
+  const v0 = 4.6;
+  const v1 = 9.8;
+
+  // Pared divisoria hacia el estudio (v = 9.8): ventana con marco de madera + panel acústico azul.
+  enPlanoV(ctx, v1, u0, u1, 0, H_DIV, (w, h) => {
+    bloquesLocal(ctx, 0, 0, w, h - 20, PALETA.bloqueBlanco, PALETA.bloqueBlancoLinea);
+    maderaVerticalLocal(ctx, 0, h - 20, w, 20);
+
+    // Panel acústico azul marino.
+    ctx.fillStyle = PALETA.acusticoAzul;
+    ctx.fillRect(10, 6, 28, h - 28);
+    ctx.strokeStyle = PALETA.contorno;
+    ctx.lineWidth = 0.9;
+    ctx.strokeRect(10, 6, 28, h - 28);
+
+    // Ventana de observación hacia el estudio con marco de madera.
+    const wx = 48;
+    const wy = 9;
+    const ww = 72;
+    const wh = 26;
+    ctx.fillStyle = PALETA.vidrio;
+    ctx.fillRect(wx, wy, ww, wh);
+    ctx.strokeStyle = PALETA.maderaMarco;
+    ctx.lineWidth = 3;
+    ctx.strokeRect(wx, wy, ww, wh);
+    ctx.strokeStyle = PALETA.contorno;
+    ctx.lineWidth = 0.85;
+    ctx.strokeRect(wx - 1.5, wy - 1.5, ww + 3, wh + 3);
+
+    ctx.strokeStyle = PALETA.contorno;
+    ctx.lineWidth = 1.1;
+    ctx.strokeRect(0, 0, w, h);
+  });
+
+  // Piso de goma oscura con relieve circular.
+  ctx.save();
+  trazar(ctx, [iso(u0, v0, 0), iso(u1, v0, 0), iso(u1, v1, 0), iso(u0, v1, 0)]);
+  ctx.fillStyle = PALETA.cauchoControl;
+  ctx.fill();
+  ctx.clip();
+  ctx.fillStyle = PALETA.cauchoPunto;
+  for (let u = u0 + 0.15; u < u1; u += 0.35) {
+    for (let v = v0 + 0.15; v < v1; v += 0.35) {
+      const pt = iso(u, v, 0);
+      ctx.fillRect(Math.round(pt[0]), Math.round(pt[1]), 2, 1.2);
+    }
+  }
+  ctx.restore();
+  pintarFigura(ctx, [iso(u0, v0, 0), iso(u1, v0, 0), iso(u1, v1, 0), iso(u0, v1, 0)], "rgba(0,0,0,0)", PALETA.contorno, 1.1);
+
+  // Pared izquierda trasera (u = -2.2): bloques blancos, madera y ventanal grande con marco de madera.
+  enPlanoU(ctx, u0, v0, v1, 0, H_MURO, (w, h) => {
+    bloquesLocal(ctx, 0, 0, w, h - 22, PALETA.bloqueBlanco, PALETA.bloqueBlancoLinea);
+    maderaVerticalLocal(ctx, 0, h - 22, w, 22);
+
+    // Ventana grande de cabina.
+    const wx = 14;
+    const wy = 14;
+    const ww = 96;
+    const wh = 30;
+    ctx.fillStyle = "rgba(88, 128, 146, 0.56)";
+    ctx.fillRect(wx, wy, ww, wh);
+    // Reflejo diagonal sutil.
+    ctx.fillStyle = "rgba(255, 255, 255, 0.22)";
+    pintarFigura(ctx, [[wx + 12, wy], [wx + 28, wy], [wx + 8, wy + wh], [wx + 2, wy + wh]], "rgba(255,255,255,0.22)", "rgba(0,0,0,0)", 0);
+    ctx.strokeStyle = PALETA.maderaMarco;
+    ctx.lineWidth = 3.2;
+    ctx.strokeRect(wx, wy, ww, wh);
+    ctx.strokeStyle = PALETA.contorno;
+    ctx.lineWidth = 0.9;
+    ctx.strokeRect(wx - 1.5, wy - 1.5, ww + 3, wh + 3);
+
+    ctx.strokeStyle = PALETA.contorno;
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(0, 0, w, h);
+  });
+
+  // Coronaciones de cabina.
+  coronacionParedU(ctx, u0, v0, v1, H_MURO);
+  coronacionParedV(ctx, v1, u0, u1, H_DIV);
+
+  // Escritorio largo blanco con canto de madera.
+  boxIso(ctx, -2.0, 4.9, 13, 1.35, 4.4, 3.2, "#ebe9e2", PALETA.maderaPupitreOsc, PALETA.maderaMarco);
+  // Soportes bajo el escritorio.
+  boxIso(ctx, -1.9, 5.0, 0, 1.1, 0.25, 13, "#6d401c", "#593315", "#43250f");
+  boxIso(ctx, -1.9, 8.9, 0, 1.1, 0.25, 13, "#6d401c", "#593315", "#43250f");
+
+  // Mezcladora de audio (faders y perillas de colores).
+  boxIso(ctx, -1.65, 6.2, 16.2, 0.88, 1.65, 3.0, "#3a4046", "#23272b", "#181b1e");
+  for (let i = 0; i < 6; i += 1) {
+    const a = iso(-1.45, 6.38 + i * 0.24, 19.3);
+    const b = iso(-0.98, 6.38 + i * 0.24, 19.3);
+    ctx.strokeStyle = i % 2 === 0 ? "#d9453c" : "#3a8fe0";
+    ctx.lineWidth = 1.6;
+    segmento(ctx, a, b);
+  }
+
+  // Monitor de PC negro.
+  boxIso(ctx, -1.85, 6.6, 19.5, 0.16, 1.0, 13, "#2a2f34", "#1b1f22", "#14171a");
+  // Dos monitores de estudio (parlantes negros).
+  boxIso(ctx, -1.9, 5.2, 16.2, 0.45, 0.48, 8.5, "#3b4148", "#23272b", "#181b1e");
+  boxIso(ctx, -1.9, 8.55, 16.2, 0.45, 0.48, 8.5, "#3b4148", "#23272b", "#181b1e");
+
+  // Silla giratoria de operador (negra).
+  const [cx, cy] = iso(-0.1, 7.1, 0);
+  ctx.save();
+  ctx.strokeStyle = PALETA.metalClaro;
+  ctx.lineWidth = 1.6;
+  segmento(ctx, [cx - 7, cy + 1], [cx + 7, cy - 1]);
+  segmento(ctx, [cx - 4, cy - 2], [cx + 4, cy + 3]);
+  segmento(ctx, [cx, cy], [cx, cy - 10]);
+  boxIso(ctx, -0.45, 6.75, 10, 0.72, 0.72, 2.5, "#262a2e", "#191c1f", "#14171a");
+  boxIso(ctx, 0.15, 6.75, 12.5, 0.18, 0.72, 14, "#2d3236", "#1e2226", "#15181c");
+  ctx.restore();
+
+  // Silla de visitante.
+  const [vx, vy] = iso(-0.15, 8.9, 0);
+  ctx.save();
+  ctx.strokeStyle = PALETA.contorno;
+  ctx.lineWidth = 1.4;
+  segmento(ctx, [vx - 5, vy + 1], [vx - 5, vy - 9]);
+  segmento(ctx, [vx + 5, vy - 2], [vx + 5, vy - 11]);
+  boxIso(ctx, -0.45, 8.6, 9, 0.65, 0.62, 2.2, "#464c52", "#2f3438", "#202428");
+  boxIso(ctx, 0.08, 8.6, 11.2, 0.16, 0.62, 10.5, "#4d5359", "#34393d", "#24282c");
+  ctx.restore();
+}
+
+// ---- Pasillo principal: puertas blancas, cajas rojas contra incendios y bloque calado ----
+function dibujarPasilloPrincipal(ctx: CanvasRenderingContext2D): void {
+  const u0 = 3.8;
+  const u1 = 7.0;
+  const v0 = 4.6;
+  const v1 = 16.2;
+
+  // Losa derecha del pasillo.
+  losaBordeU(ctx, u1, v0, v1);
+
+  // Suelo de terrazo del pasillo.
+  pisoTerrazoIso(ctx, u0, v0, u1, v1);
+  pintarFigura(ctx, [iso(u0, v0, 0), iso(u1, v0, 0), iso(u1, v1, 0), iso(u0, v1, 0)], "rgba(0,0,0,0)", PALETA.contorno, 1.1);
+
+  // Pared interior izquierda (u = 3.8): crema, 3 puertas blancas, 2 cajas rojas contra incendios.
+  enPlanoU(ctx, u0, v0, v1, 0, H_DIV, (w, h) => {
+    ctx.fillStyle = PALETA.cremaClaro;
+    ctx.fillRect(0, 0, w, h);
+
+    // Rodapié y friso negro superior.
+    ctx.fillStyle = "#22262a";
+    ctx.fillRect(0, 0, w, 4.5);
+    ctx.fillRect(0, h - 3.2, w, 3.2);
+
+    // Puertas blancas.
+    const puertas = [46, 152, 232];
+    for (const dx of puertas) {
+      ctx.fillStyle = "#eceae2";
+      ctx.fillRect(dx, h - 38, 28, 35);
+      ctx.strokeStyle = PALETA.contorno;
+      ctx.lineWidth = 1.1;
+      ctx.strokeRect(dx, h - 38, 28, 35);
+      // Manilla metálica.
+      ctx.fillStyle = "#52585e";
+      ctx.fillRect(dx + 22, h - 19, 3, 2);
+    }
+
+    // 2 cajas rojas contra incendios.
+    const cajas = [18, 120];
+    for (const cx of cajas) {
+      ctx.fillStyle = PALETA.rojoCajaOsc;
+      ctx.fillRect(cx - 2, h - 33, 15, 21);
+      ctx.fillStyle = PALETA.rojoCaja;
+      ctx.fillRect(cx, h - 33, 13, 21);
+      ctx.fillStyle = "rgba(215, 235, 244, 0.55)";
+      ctx.fillRect(cx + 2.5, h - 30, 8, 13);
+      ctx.strokeStyle = PALETA.contorno;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(cx - 2, h - 33, 15, 21);
+    }
+
+    // Señal verde de salida sobre segunda puerta.
+    ctx.fillStyle = "#3ca84c";
+    ctx.fillRect(160, h - 44, 11, 4.5);
+
+    ctx.strokeStyle = PALETA.contorno;
+    ctx.lineWidth = 1.1;
+    ctx.strokeRect(0, 0, w, h);
+  });
+
+  // Vigas estructurales negras superiores + lámparas fluorescentes.
+  for (const bv of [4.6, 8.5, 12.4, 16.2]) {
+    boxIso(ctx, u0, bv - 0.14, H_CALADO - 2, u1 - u0, 0.28, 3.5, "#34393e", "#212529", "#181b1e");
+  }
+  for (const lv of [6.5, 10.4, 14.3]) {
+    boxIso(ctx, u0 + 1.0, lv - 0.7, H_CALADO - 3, 1.2, 1.4, 2.5, "#eff6fa", "#c7d4da", "#9caab2", PALETA.contorno, 0.85);
+  }
+
+  // Ventanal de vidrio al final del pasillo (v = 16.2) con letras cursivas verdes.
+  enPlanoV(ctx, v1, u0, u1, 0, H_CALADO, (w, h) => {
+    ctx.fillStyle = "rgba(182, 214, 224, 0.42)";
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = "#22262a";
+    ctx.lineWidth = 2.6;
+    ctx.strokeRect(1, 1, w - 2, h - 2);
+    // Escritura cursiva verde estilizada sobre el cristal.
+    ctx.strokeStyle = "#3e8b6a";
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(14, 20);
+    ctx.quadraticCurveTo(26, 14, 38, 20);
+    ctx.quadraticCurveTo(46, 25, 58, 17);
+    ctx.moveTo(18, 29);
+    ctx.quadraticCurveTo(32, 24, 52, 28);
+    ctx.stroke();
+  });
+
+  // Pared divisoria hacia el salón (v = 16.2, u = 0.6..3.8) con ventana con marco de madera.
+  enPlanoV(ctx, v1, 0.6, u0, 0, H_DIV, (w, h) => {
+    ctx.fillStyle = PALETA.cremaMedio;
+    ctx.fillRect(0, 0, w, h);
+    const wx = 18;
+    const wy = 10;
+    const ww = 48;
+    const wh = 24;
+    ctx.fillStyle = PALETA.vidrio;
+    ctx.fillRect(wx, wy, ww, wh);
+    ctx.strokeStyle = PALETA.maderaMarco;
+    ctx.lineWidth = 3;
+    ctx.strokeRect(wx, wy, ww, wh);
+    ctx.strokeStyle = PALETA.contorno;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(0, 0, w, h);
+  });
+
+  // Pared exterior derecha de bloque calado (u = 7.0, v = 4.6..16.2).
+  enPlanoU(ctx, u1, v0, v1, 0, H_CALADO, (w, h) => {
+    // Zócalo inferior de concreto.
+    ctx.fillStyle = zocaloBloqueCaladoColor();
+    ctx.fillRect(0, h - 6, w, 6);
+
+    // Paños de bloque calado divididos por columnas metálicas negras.
+    const anchoBay = w / 3;
+    for (let b = 0; b < 3; b += 1) {
+      const bx = b * anchoBay + 3;
+      const bw = anchoBay - 6;
+      ctx.fillStyle = PALETA.ladrillo;
+      ctx.fillRect(bx, 4, bw, h - 10);
+
+      const pasoX = 7.2;
+      const pasoY = 6.2;
+      for (let fy = 6; fy + 4 < h - 7; fy += pasoY) {
+        for (let fx = bx + 2.5; fx + 4.2 < bx + bw; fx += pasoX) {
+          ctx.fillStyle = PALETA.caladoHueco;
+          ctx.fillRect(fx, fy, 4.2, 3.8);
+          // Destello cálido sutil de luz entrando por los huecos.
+          ctx.fillStyle = PALETA.caladoLuz;
+          ctx.globalAlpha = 0.5;
+          ctx.fillRect(fx + 0.6, fy + 0.6, 2.2, 2.0);
+          ctx.globalAlpha = 1;
+        }
+      }
+      ctx.strokeStyle = PALETA.contorno;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(bx, 4, bw, h - 10);
+    }
+
+    // Columnas negras estructurales + viga superior.
+    ctx.fillStyle = "#202428";
+    ctx.fillRect(0, 0, w, 4.5);
+    for (let b = 0; b <= 3; b += 1) {
+      ctx.fillRect(b * anchoBay - 2, 0, 4.5, h);
+    }
   });
 }
 
-function cubrirConMaterial(
-  contexto: CanvasRenderingContext2D,
-  poligono: readonly VerticeSala[],
-  material: NombreMaterialCasa,
-): void {
-  const xs = poligono.map((vertice) => vertice[0]);
-  const ys = poligono.map((vertice) => vertice[1]);
-  contexto.save();
-  trazar(contexto, poligono);
-  contexto.clip();
-  rellenarMaterial(
-    contexto,
-    material,
-    Math.min(...xs),
-    Math.min(...ys),
-    Math.max(...xs) - Math.min(...xs),
-    Math.max(...ys) - Math.min(...ys),
-    "plano",
-  );
-  contexto.restore();
+// Helper limpio para evitar shadow naming:
+function zocaloBloqueCaladoColor(): string {
+  return "#7f7b72";
 }
 
-function pintarAnexo(
-  contexto: CanvasRenderingContext2D,
-  poligono: readonly VerticeSala[],
-  material: NombreMaterialCasa,
-  respaldo: string,
-  borde = "#9a896d",
+// ---- Vestíbulo de entrada: puertas con bambalinas, MEDIOS a medias, maniquí y árbol ----
+function dibujarBambalinaLocal(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  r: number,
+  color: string,
+  largoHilo: number,
 ): void {
-  pintarFigura(contexto, poligono, respaldo, borde, 2);
-  cubrirConMaterial(contexto, poligono, material);
+  ctx.strokeStyle = "rgba(40, 44, 48, 0.55)";
+  ctx.lineWidth = 0.7;
+  segmento(ctx, [x, y - largoHilo], [x, y - r]);
+  ctx.fillStyle = color;
+  ctx.strokeStyle = PALETA.contorno;
+  ctx.lineWidth = 0.8;
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = "rgba(255, 255, 255, 0.6)";
+  ctx.fillRect(x - r * 0.45, y - r * 0.4, 2, 2);
 }
 
-// Dibuja el detalle específico del porche de la Entrada 2: cenefa blanca en L, losas de concreto y tapa de registro (Foto 2-Ext).
-function dibujarDetallePorcheEntrada2(contexto: CanvasRenderingContext2D): void {
-  const porche = anexosCroquisCasa.porcheEntrada2;
-  pintarAnexo(contexto, porche, "concreto", "#c8c2b7", "#8e8679");
+function dibujarArbolNavidad(ctx: CanvasRenderingContext2D, u: number, v: number): void {
+  const [x, y] = iso(u, v, 0);
+  ctx.save();
+  ctx.translate(Math.round(x), Math.round(y));
 
-  // Zona interior de terrazo gris enmarcada por la cenefa blanca en forma de L (Foto 2-Exterior).
-  const marcoBlanco: readonly VerticeSala[] = [
-    [730, 369],
-    [852, 411],
-    [820, 492],
-    [664, 423],
-  ];
-  const interiorTerrazo: readonly VerticeSala[] = [
-    [728, 375],
-    [836, 412],
-    [811, 475],
-    [676, 418],
-  ];
-  pintarFigura(contexto, marcoBlanco, "#f2eee3", "#aba394", 1.2);
-  pintarAnexo(contexto, interiorTerrazo, "terrazoOscuro", "#b9b6ae", "#918c82");
+  // Regalos en la base.
+  ctx.fillStyle = PALETA.rojoNavidad;
+  ctx.strokeStyle = PALETA.contorno;
+  ctx.lineWidth = 0.8;
+  ctx.fillRect(-14, -6, 9, 8);
+  ctx.strokeRect(-14, -6, 9, 8);
+  ctx.fillStyle = "#e6b830";
+  ctx.fillRect(6, -5, 8, 7);
+  ctx.strokeRect(6, -5, 8, 7);
 
-  // Juntas de cuadrícula sobre el terrazo del porche y tapa circular de registro en el concreto exterior.
-  contexto.strokeStyle = "rgba(95, 92, 86, 0.34)";
-  contexto.lineWidth = grosorVisible(contexto, 0.9);
-  segmento(contexto, [782, 393], [744, 446]);
-  segmento(contexto, [704, 396], [824, 444]);
-  segmento(contexto, [852, 411], [935, 512]);
-  if (typeof contexto.arc === "function") {
-    contexto.fillStyle = "#d9d4c9";
-    contexto.beginPath();
-    contexto.arc(888, 504, 6, 0, Math.PI * 2);
-    contexto.fill();
-    contexto.strokeStyle = "#8a8377";
-    contexto.lineWidth = grosorVisible(contexto, 1);
-    contexto.stroke();
+  // Capas de pino verde.
+  const capas: readonly (readonly [number, number])[] = [
+    [16, -2],
+    [13, -13],
+    [10, -24],
+    [6.5, -34],
+  ];
+  for (const [ancho, by] of capas) {
+    pintarFigura(
+      ctx,
+      [[0, by - 14], [ancho, by], [-ancho, by]],
+      PALETA.verdeNavidad,
+      PALETA.contorno,
+      0.95,
+    );
+    pintarFigura(
+      ctx,
+      [[0, by - 14], [ancho * 0.35, by], [-ancho * 0.65, by]],
+      PALETA.verdeNavidadClaro,
+      "rgba(0,0,0,0)",
+      0,
+    );
   }
+  // Esferas de colores y estrella.
+  const esferas: readonly (readonly [number, number, string])[] = [
+    [-5, -10, "#e53935"],
+    [5, -14, "#f5d042"],
+    [-3, -24, "#f5d042"],
+    [3, -28, "#e53935"],
+    [0, -49, "#ffd54f"],
+  ];
+  for (const [ex, ey, col] of esferas) {
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    ctx.arc(ex, ey, ex === 0 ? 3.2 : 2.1, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
 }
 
-// Dibuja la planta completa de la Casa del Estudiante tanto en modo croquis como en modo 3/4 ampliado.
-function dibujarPlantaCasaEstudiante(
+function dibujarManiquiSentado(ctx: CanvasRenderingContext2D, u: number, v: number): void {
+  const [x, y] = iso(u, v, 0);
+  ctx.save();
+  ctx.translate(Math.round(x), Math.round(y));
+
+  ctx.fillStyle = PALETA.sombra;
+  ctx.beginPath();
+  ctx.ellipse(2, 2, 13, 5.5, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Jeans azules sentados y pies descalzos.
+  ctx.strokeStyle = PALETA.contorno;
+  ctx.lineWidth = 1.0;
+  pintarFigura(ctx, [[-6, -4], [6, -7], [11, 2], [2, 4]], "#3b6e9c", PALETA.contorno, 1.0);
+  // Piel de pies.
+  ctx.fillStyle = "#c79474";
+  ctx.fillRect(10, 0, 5, 3);
+  ctx.fillRect(3, 3, 5, 3);
+
+  // Torso marrón.
+  pintarFigura(ctx, [[-8, -19], [-1, -22], [1, -7], [-7, -4]], "#4f3b32", PALETA.contorno, 1.0);
+
+  // Bufanda verde y roja festiva.
+  pintarFigura(ctx, [[-8, -21], [0, -24], [3, -17], [-6, -15]], "#4b9e38", PALETA.contorno, 0.85);
+  ctx.fillStyle = "#c9382e";
+  ctx.fillRect(-3, -19, 3.5, 4);
+
+  // Cabeza y lentes dorados festivos.
+  ctx.fillStyle = "#c79474";
+  ctx.beginPath();
+  ctx.arc(-4, -26, 4.6, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = "#3a2d24";
+  ctx.beginPath();
+  ctx.arc(-4, -28, 4.5, Math.PI, 0);
+  ctx.fill();
+  ctx.strokeStyle = "#f2c12e";
+  ctx.lineWidth = 1.4;
+  ctx.strokeRect(-7, -33, 6, 3);
+
+  ctx.restore();
+}
+
+function dibujarVestibulo(ctx: CanvasRenderingContext2D): void {
+  const u0 = 0;
+  const u1 = 7.0;
+  const v0 = 0;
+  const v1 = 4.6;
+
+  // Escalón de acceso saliendo del frente (v < 0).
+  boxIso(ctx, 2.2, -1.0, 0, 2.4, 1.0, 5.5, PALETA.terrazoClaro, PALETA.losaIzq, PALETA.losaDer);
+
+  // Losas gruesas exteriores visibles del vestíbulo.
+  losaBordeV(ctx, v0, u0, u1);
+  losaBordeU(ctx, u1, v0, v1);
+
+  // Suelo de terrazo moteado del vestíbulo.
+  pisoTerrazoIso(ctx, u0, v0, u1, v1);
+  pintarFigura(ctx, [iso(u0, v0, 0), iso(u1, v0, 0), iso(u1, v1, 0), iso(u0, v1, 0)], "rgba(0,0,0,0)", PALETA.contorno, 1.15);
+
+  // Vinilo en el piso "MEDIOS a medias" (orientado plano sobre el suelo interior).
+  const [mx, my] = iso(2.55, 1.85, 0);
+  ctx.save();
+  ctx.transform(1, 0.5, -1, 0.5, mx, my);
+  ctx.fillStyle = "rgba(32, 34, 36, 0.85)";
+  ctx.font = "bold 14px sans-serif";
+  ctx.fillText("MEDIOS", 0, 0);
+  ctx.font = "italic bold 10px Georgia, serif";
+  ctx.fillStyle = "rgba(32, 34, 36, 0.72)";
+  ctx.fillText("a medias", 6, 10);
+  ctx.restore();
+
+  // Pared trasera del vestíbulo (v = 4.6, u = 0..3.8): puerta blanca + cartelera de colores.
+  enPlanoV(ctx, v1, u0, 3.8, 0, H_VEST_BACK, (w, h) => {
+    ctx.fillStyle = PALETA.cremaClaro;
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = "#22262a";
+    ctx.fillRect(0, h - 3, w, 3);
+
+    // Puerta blanca izquierda con mini placa.
+    ctx.fillStyle = "#eceae2";
+    ctx.fillRect(10, h - 41, 28, 38);
+    ctx.strokeStyle = PALETA.contorno;
+    ctx.lineWidth = 1.1;
+    ctx.strokeRect(10, h - 41, 28, 38);
+    ctx.fillStyle = "#3a4046";
+    ctx.fillRect(15, h - 31, 18, 4);
+
+    // Cartelera "ESCUELA DE COMUNICACIÓN SOCIAL / CECOSO".
+    const bx = 54;
+    const by = 8;
+    const bw = 42;
+    const bh = 28;
+    ctx.fillStyle = "#263342";
+    ctx.fillRect(bx, by, bw, bh);
+    ctx.fillStyle = "#1d3d6e";
+    ctx.fillRect(bx + 2, by + 2, bw - 4, 8);
+    ctx.fillStyle = "#f2d64b";
+    ctx.fillRect(bx + 5, by + 4, 16, 3.5);
+    const notas: readonly (readonly [number, number, string])[] = [
+      [bx + 4, by + 12, "#f0d34d"],
+      [bx + 15, by + 12, "#5cb85c"],
+      [bx + 26, by + 12, "#e8edf0"],
+      [bx + 4, by + 20, "#d9534f"],
+      [bx + 15, by + 20, "#428bca"],
+      [bx + 26, by + 20, "#f0ad4e"],
+    ];
+    for (const [nx, ny, col] of notas) {
+      ctx.fillStyle = col;
+      ctx.fillRect(nx, ny, 9, 6);
+    }
+    ctx.strokeStyle = PALETA.contorno;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(bx, by, bw, bh);
+
+    ctx.strokeStyle = PALETA.contorno;
+    ctx.lineWidth = 1.1;
+    ctx.strokeRect(0, 0, w, h);
+  });
+  coronacionParedV(ctx, v1, u0, 3.8, H_VEST_BACK);
+
+  // Mobiliario / papeleras del vestíbulo pegados a v = 4.6.
+  // Papelera verde con tapa negra.
+  boxIso(ctx, 1.75, 4.0, 0, 0.48, 0.46, 20, "#24282c", PALETA.verdeBin, PALETA.verdeBinOsc);
+  // Columna delgada azul de reciclaje.
+  boxIso(ctx, 2.42, 4.02, 0, 0.34, 0.36, 29, "#3e68ba", PALETA.azulColumna, PALETA.azulColumnaOsc);
+  // Enfriador de agua metálico.
+  boxIso(ctx, 2.92, 4.02, 0, 0.42, 0.42, 23, "#e4e9ec", PALETA.metalClaro, PALETA.metalMedio);
+  // Papelera negra pequeña.
+  boxIso(ctx, 3.45, 4.1, 0, 0.28, 0.3, 12, "#1c2024", "#32373c", "#202428");
+
+  // Árbol de Navidad detrás del cristal de la oficina (v = 3.5).
+  dibujarArbolNavidad(ctx, 0.55, 3.65);
+
+  // Maniquí sentado junto al ventanal frontal izquierdo.
+  dibujarManiquiSentado(ctx, 0.65, 1.25);
+
+  // Pared izquierda de cristal (u = 0, v = 0..4.6): maniquí + puerta con "Aquí se CONSTRUYE".
+  enPlanoU(ctx, u0, v0, v1, 0, H_MURO, (w, h) => {
+    ctx.fillStyle = PALETA.vidrio;
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = "#1c2024";
+    ctx.lineWidth = 3;
+    ctx.strokeRect(1.5, 1.5, w - 3, h - 3);
+    segmento(ctx, [w / 2, 0], [w / 2, h]);
+
+    // Cartel rojo "COMUNICACIÓN SOCIAL" arriba.
+    ctx.fillStyle = "#b82d26";
+    ctx.fillRect(w / 2 + 6, 6, 26, 7);
+
+    // Texto decorativo blanco sobre puerta de cristal.
+    ctx.fillStyle = "rgba(255, 255, 255, 0.85)";
+    ctx.font = "bold 5.5px sans-serif";
+    ctx.fillText("CONSTRUYE", w / 2 + 12, 26);
+
+    // Pequeñas bambalinas colgando en el cristal lateral.
+    dibujarBambalinaLocal(ctx, 18, 28, 4, PALETA.rojoNavidad, 18);
+    dibujarBambalinaLocal(ctx, 38, 22, 3.5, PALETA.verdeNavidadClaro, 14);
+  });
+
+  // Fachada frontal acristalada (v = 0, u = 0..7.0) con puertas dobles y adornos navideños.
+  enPlanoV(ctx, v0, u0, u1, 0, H_MURO, (w, h) => {
+    ctx.fillStyle = PALETA.vidrioFuerte;
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = "#1a1e22";
+    ctx.lineWidth = 3.2;
+    ctx.strokeRect(1.5, 1.5, w - 3, h - 3);
+    // Divisiones de puertas dobles centrales.
+    const xIzq = (2.2 / u1) * w;
+    const xDer = (4.6 / u1) * w;
+    const xMid = (xIzq + xDer) / 2;
+    segmento(ctx, [xIzq, 0], [xIzq, h]);
+    segmento(ctx, [xDer, 0], [xDer, h]);
+    segmento(ctx, [xMid, 0], [xMid, h]);
+
+    // Manijas metálicas en puertas centrales.
+    ctx.fillStyle = "#d0d6da";
+    ctx.fillRect(xMid - 5, h - 29, 2.5, 10);
+    ctx.fillRect(xMid + 2.5, h - 29, 2.5, 10);
+
+    // Bambalinas rojas y verdes colgantes de las fotos reales.
+    dibujarBambalinaLocal(ctx, 18, 26, 4.5, PALETA.verdeNavidadClaro, 20);
+    dibujarBambalinaLocal(ctx, 42, 22, 3.8, PALETA.rojoNavidad, 16);
+    dibujarBambalinaLocal(ctx, xIzq + 14, 30, 4.5, PALETA.rojoNavidad, 22);
+    dibujarBambalinaLocal(ctx, xMid + 14, 24, 4.0, PALETA.verdeNavidadClaro, 18);
+    dibujarBambalinaLocal(ctx, xDer + 18, 28, 4.5, PALETA.rojoNavidad, 20);
+    dibujarBambalinaLocal(ctx, xDer + 42, 22, 3.6, "#e6a83a", 15);
+  });
+
+  // Coronaciones finas en los remates superiores.
+  coronacionParedU(ctx, u0, v0, v1, H_MURO, 0.14);
+}
+
+// Reemplazo visual para zócalo dentro de enPlanoU (mantiene PALETA inmutable).
+function dibujarPasilloPrincipalSeguro(ctx: CanvasRenderingContext2D): void {
+  const u0 = 3.8;
+  const u1 = 7.0;
+  const v0 = 4.6;
+  const v1 = 16.2;
+
+  losaBordeU(ctx, u1, v0, v1);
+  pisoTerrazoIso(ctx, u0, v0, u1, v1);
+  pintarFigura(ctx, [iso(u0, v0, 0), iso(u1, v0, 0), iso(u1, v1, 0), iso(u0, v1, 0)], "rgba(0,0,0,0)", PALETA.contorno, 1.1);
+
+  enPlanoU(ctx, u0, v0, v1, 0, H_DIV, (w, h) => {
+    ctx.fillStyle = PALETA.cremaClaro;
+    ctx.fillRect(0, 0, w, h);
+
+    ctx.fillStyle = "#22262a";
+    ctx.fillRect(0, 0, w, 4.5);
+    ctx.fillRect(0, h - 3.2, w, 3.2);
+
+    const puertas = [46, 152, 232];
+    for (const dx of puertas) {
+      ctx.fillStyle = "#eceae2";
+      ctx.fillRect(dx, h - 38, 28, 35);
+      ctx.strokeStyle = PALETA.contorno;
+      ctx.lineWidth = 1.1;
+      ctx.strokeRect(dx, h - 38, 28, 35);
+      ctx.fillStyle = "#52585e";
+      ctx.fillRect(dx + 22, h - 19, 3, 2);
+    }
+
+    const cajas = [18, 120];
+    for (const cx of cajas) {
+      ctx.fillStyle = PALETA.rojoCajaOsc;
+      ctx.fillRect(cx - 2, h - 33, 15, 21);
+      ctx.fillStyle = PALETA.rojoCaja;
+      ctx.fillRect(cx, h - 33, 13, 21);
+      ctx.fillStyle = "rgba(215, 235, 244, 0.55)";
+      ctx.fillRect(cx + 2.5, h - 30, 8, 13);
+      ctx.strokeStyle = PALETA.contorno;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(cx - 2, h - 33, 15, 21);
+    }
+
+    ctx.fillStyle = "#3ca84c";
+    ctx.fillRect(160, h - 44, 11, 4.5);
+
+    ctx.strokeStyle = PALETA.contorno;
+    ctx.lineWidth = 1.1;
+    ctx.strokeRect(0, 0, w, h);
+  });
+
+  for (const bv of [4.6, 8.5, 12.4, 16.2]) {
+    boxIso(ctx, u0, bv - 0.14, H_CALADO - 2, u1 - u0, 0.28, 3.5, "#34393e", "#212529", "#181b1e");
+  }
+  for (const lv of [6.5, 10.4, 14.3]) {
+    boxIso(ctx, u0 + 1.0, lv - 0.7, H_CALADO - 3, 1.2, 1.4, 2.5, "#eff6fa", "#c7d4da", "#9caab2", PALETA.contorno, 0.85);
+  }
+
+  enPlanoV(ctx, v1, u0, u1, 0, H_CALADO, (w, h) => {
+    ctx.fillStyle = "rgba(182, 214, 224, 0.42)";
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = "#22262a";
+    ctx.lineWidth = 2.6;
+    ctx.strokeRect(1, 1, w - 2, h - 2);
+    ctx.strokeStyle = "#3e8b6a";
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(14, 20);
+    ctx.quadraticCurveTo(26, 14, 38, 20);
+    ctx.quadraticCurveTo(46, 25, 58, 17);
+    ctx.moveTo(18, 29);
+    ctx.quadraticCurveTo(32, 24, 52, 28);
+    ctx.stroke();
+  });
+
+  enPlanoV(ctx, v1, 0.6, u0, 0, H_DIV, (w, h) => {
+    ctx.fillStyle = PALETA.cremaMedio;
+    ctx.fillRect(0, 0, w, h);
+    const wx = 18;
+    const wy = 10;
+    const ww = 48;
+    const wh = 24;
+    ctx.fillStyle = PALETA.vidrio;
+    ctx.fillRect(wx, wy, ww, wh);
+    ctx.strokeStyle = PALETA.maderaMarco;
+    ctx.lineWidth = 3;
+    ctx.strokeRect(wx, wy, ww, wh);
+    ctx.strokeStyle = PALETA.contorno;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(0, 0, w, h);
+  });
+
+  enPlanoU(ctx, u1, v0, v1, 0, H_CALADO, (w, h) => {
+    ctx.fillStyle = zocaloBloqueCaladoColor();
+    ctx.fillRect(0, h - 6, w, 6);
+
+    const anchoBay = w / 3;
+    for (let b = 0; b < 3; b += 1) {
+      const bx = b * anchoBay + 3;
+      const bw = anchoBay - 6;
+      ctx.fillStyle = PALETA.ladrillo;
+      ctx.fillRect(bx, 4, bw, h - 10);
+
+      const pasoX = 7.2;
+      const pasoY = 6.2;
+      for (let fy = 6; fy + 4 < h - 7; fy += pasoY) {
+        for (let fx = bx + 2.5; fx + 4.2 < bx + bw; fx += pasoX) {
+          ctx.fillStyle = PALETA.caladoHueco;
+          ctx.fillRect(fx, fy, 4.2, 3.8);
+          ctx.fillStyle = PALETA.caladoLuz;
+          ctx.globalAlpha = 0.5;
+          ctx.fillRect(fx + 0.6, fy + 0.6, 2.2, 2.0);
+          ctx.globalAlpha = 1;
+        }
+      }
+      ctx.strokeStyle = PALETA.contorno;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(bx, 4, bw, h - 10);
+    }
+
+    ctx.fillStyle = "#202428";
+    ctx.fillRect(0, 0, w, 4.5);
+    for (let b = 0; b <= 3; b += 1) {
+      ctx.fillRect(b * anchoBay - 2, 0, 4.5, h);
+    }
+  });
+}
+
+// Renderiza la maqueta isométrica completa de Escuela de Comunicación Social estilo Habbo.
+function dibujarDioramaComunicacionSocial(
   contexto: CanvasRenderingContext2D,
   escena: EscenaSala,
-  ampliada = false,
 ): void {
-  const p = plantaCasaEstudiante;
-
   contexto.save();
   try {
-    if (ampliada) {
-      contexto.scale(factorMundoCasa, factorMundoCasa);
-      // Exteriores de las 4 entradas sobre manto continuo de césped 3D estilo Pokémon Switch.
-      if (!rellenarMaterial(contexto, "cesped", -260, -180, 1600, 1300, "plano")) {
-        contexto.fillStyle = "#69b05b";
-        contexto.fillRect(-260, -180, 1600, 1300);
-      }
-      pintarAnexo(contexto, anexosCroquisCasa.cespedEntrada1, "cesped", "#6eb35f", "#5b984e");
-      pintarAnexo(contexto, anexosCroquisCasa.terrazaEntrada1, "terrazo", "#e5dfd0", "#9e9482");
-      pintarAnexo(contexto, anexosCroquisCasa.cespedTerraza, "cesped", "#6eb35f", "#5b984e");
-      pintarAnexo(contexto, anexosCroquisCasa.terrazaBaja, "terrazo", "#e1dacb", "#9a8f7d");
-      dibujarDetallePorcheEntrada2(contexto);
-      pintarAnexo(contexto, anexosCroquisCasa.rampaExterior, "concreto", "#c5c2ba", "#8f8b82");
-      pintarAnexo(contexto, anexosCroquisCasa.concretoEntrada4, "concreto", "#cbc7be", "#8f8b82");
-      pintarAnexo(contexto, anexosCroquisCasa.umbralEntrada3, "terrazo", "#ded9ce", "#9a8f7d");
-      dibujarExteriorCasa(contexto);
-    } else {
-      contexto.fillStyle = "#bdd7c0";
-      contexto.fillRect(0, 0, escena.ancho, escena.alto);
-      contexto.fillStyle = "#172c3d";
-      contexto.font = "bold 16px sans-serif";
-      contexto.textAlign = "center";
-      contexto.textBaseline = "middle";
-      contexto.fillText(escena.nombre, escena.ancho / 2, 22);
-    }
+    contexto.imageSmoothingEnabled = false;
+    contexto.scale(escena.ancho / ANCHO_DIORAMA, escena.alto / ALTO_DIORAMA);
 
-    // Base general del edificio a nivel de suelo.
-    pintarFigura(contexto, p.contorno, "#e9e2d2", "#8f826c", 2.5);
+    // Fondo negro puro estilo sala clásica de Habbo.
+    contexto.fillStyle = PALETA.vacio;
+    contexto.fillRect(0, 0, ANCHO_DIORAMA, ALTO_DIORAMA);
 
-    // Suelo de terrazo pulido del salón con el abanico de cintas crema desde la Entrada 1.
-    contexto.save();
-    trazar(contexto, p.poligonoTransitable);
-    contexto.clip();
-    if (!rellenarMaterial(contexto, "terrazo", 200, 40, 560, 500, "plano")) dibujarTexturaSuelo(contexto);
-    dibujarCintasTerrazoSalon(contexto, ampliada);
-    contexto.restore();
-
-    // En el croquis la retícula ayuda a leer el plano. En el recorrido 3/4 manda el terrazo pulido real.
-    if (!ampliada) {
-      contexto.strokeStyle = "#d6c9ae";
-      contexto.lineWidth = 1;
-      for (let x = 340; x <= 710; x += 36) {
-        const corte = corteVertical(p.poligonoTransitable, x, 8);
-        if (corte !== null) segmento(contexto, corte[0], corte[1]);
-      }
-      contexto.save();
-      trazar(contexto, p.poligonoTransitable);
-      contexto.clip();
-      for (let y = 130; y < 510; y += 28) segmento(contexto, [250, y], [740, y]);
-      contexto.restore();
-    }
-
-    // Franja izquierda "NO": en 3/4 aloja el basamento de la escalera en U y muros de ladrillo; en croquis muestra rayado.
-    pintarFigura(contexto, p.areaNo, ampliada ? "#c9c3b8" : "#b8c9a7", ampliada ? "#8a7e6e" : "#718a69", 2.2);
-    if (ampliada) {
-      cubrirConMaterial(contexto, p.areaNo, "concreto");
-    } else {
-      contexto.strokeStyle = "#a5b99b";
-      contexto.lineWidth = grosorVisible(contexto, 2.2);
-      for (let x = 132; x <= 388; x += 28) {
-        const corte = corteVertical(p.areaNo, x, 6);
-        if (corte !== null) segmento(contexto, corte[0], corte[1]);
-      }
-    }
-
-    // Bloque superior junto a la puerta 1: interiores tras fachadas de Anexo, Banesco y Cantina (CDE).
-    pintarFigura(contexto, p.anexoSuperior, ampliada ? "#c9baa3" : "#cbd8bc", "#8a9a80", 2);
-    pintarFigura(contexto, p.banesco, ampliada ? "#cfd9df" : "#d6e0c9", "#8a9a80", 2);
-    pintarFigura(contexto, p.cantina, ampliada ? "#ccb08e" : "#e6d2aa", "#ac9878", 2);
-    if (!ampliada) {
-      pintarPared(contexto, [409, 123], [459, 139], 28, "#d7c6a7");
-      pintarPared(contexto, [459, 139], [541, 162], 30, "#eee0c3");
-      pintarPared(contexto, [541, 162], [637, 185], 32, "#efd3a2");
-    }
-    contexto.strokeStyle = "#4d3624";
-    contexto.lineWidth = grosorVisible(contexto, 3);
-    segmento(contexto, p.mostradorCantina[0], p.mostradorCantina[1]);
-
-    // Plataforma alta con terrazo claro, cintas diagonales color vino y 3 escalones podotáctiles (Fotos 3 y 4).
-    pintarFigura(contexto, p.plataforma, "#dfdbd2", "#9c8c70", 2);
-    cubrirConMaterial(contexto, p.plataforma, "terrazo");
-    dibujarCintasVinoPlataforma(contexto);
-    dibujarEscalonesPodotactiles(contexto, [270, 325], [314, 267], [418, 395], [498, 343], ampliada);
-    contexto.strokeStyle = "#8e8270";
-    contexto.lineWidth = grosorVisible(contexto, 2);
-    segmento(contexto, p.bordeNivelSuelo[0], p.bordeNivelSuelo[1]);
-
-    // Tres escalones desde las entradas 3 y 4 hacia la plataforma con bandas podotáctiles.
-    pintarFigura(contexto, p.escaleras, "#dad6cd", "#9c8c70", 2);
-    cubrirConMaterial(contexto, p.escaleras, "terrazo");
-    dibujarEscalonesPodotactiles(contexto, [240, 365], [270, 325], [382, 436], [418, 395], ampliada);
-
-    // Rampa curva de concreto lavado con guías podotáctiles y bordillos laterales de ladrillo (Foto 4).
-    trazar(contexto, p.rampaContorno);
-    contexto.fillStyle = "#c8c5bd";
-    contexto.fill();
-    cubrirConMaterial(contexto, p.rampaContorno, "concreto");
-    dibujarFranjasRampa(contexto);
-    contexto.strokeStyle = ampliada ? "#b55d3b" : "#96a58c";
-    contexto.lineWidth = grosorVisible(contexto, ampliada ? 2.4 : 1.4);
-    if (ampliada) {
-      for (const borde of [p.rampaIzquierda, p.rampaDerecha]) {
-        const primero = borde[0];
-        if (primero === undefined) continue;
-        contexto.beginPath();
-        contexto.moveTo(primero[0], primero[1]);
-        for (let indice = 1; indice < borde.length; indice += 1) {
-          const v = borde[indice];
-          if (v !== undefined) contexto.lineTo(v[0], v[1]);
-        }
-        contexto.stroke();
-      }
-    } else {
-      polilineaInterlineada(contexto, p.rampaIzquierda, 9, 7);
-      polilineaInterlineada(contexto, p.rampaDerecha, 9, 7);
-      contexto.strokeStyle = "#6b8a78";
-      contexto.lineWidth = grosorVisible(contexto, 1.2);
-      for (let paso = 1; paso <= 4; paso += 1) {
-        const izq = p.rampaIzquierda[paso];
-        const der = p.rampaDerecha[paso];
-        const previoIzq = p.rampaIzquierda[paso - 1];
-        const previoDer = p.rampaDerecha[paso - 1];
-        if (izq === undefined || der === undefined || previoIzq === undefined || previoDer === undefined) continue;
-        const medio = entre(izq, der, 0.5);
-        const base = entre(previoIzq, previoDer, 0.5);
-        const punta = entre(base, medio, 0.75);
-        segmento(contexto, entre(izq, punta, 0.55), punta);
-        segmento(contexto, entre(der, punta, 0.55), punta);
-      }
-    }
-
-    // Baños (B) en la esquina inferior derecha con su pasillo de acceso abierto al salón.
-    pintarFigura(contexto, p.banos, ampliada ? "#c9cec9" : "#d0d9d0", "#8c9a90", 2);
-    if (ampliada) cubrirConMaterial(contexto, p.banos, "terrazoOscuro");
-    contexto.strokeStyle = ampliada ? "#c9cec9" : "#d0d9d0";
-    contexto.lineWidth = grosorVisible(contexto, 3.2);
-    segmento(contexto, p.puertaBanos[0], p.puertaBanos[1]);
-    contexto.strokeStyle = "#1b3346";
-    contexto.lineWidth = grosorVisible(contexto, 1.8);
-    segmento(contexto, p.jambasBanos[0][0], p.jambasBanos[0][1]);
-    segmento(contexto, p.jambasBanos[1][0], p.jambasBanos[1][1]);
-
-    // Las cuatro entradas numeradas en sus umbrales correspondientes.
-    const entradas: readonly [poligono: readonly VerticeSala[], numero: string][] = [
-      [p.entrada1, "1"],
-      [p.entrada2, "2"],
-      [p.entrada3, "3"],
-      [p.entrada4, "4"],
-    ];
-    contexto.font = "bold 13px sans-serif";
-    contexto.textAlign = "center";
-    contexto.textBaseline = "middle";
-    for (const [poligono, numero] of entradas) {
-      pintarFigura(
-        contexto,
-        poligono,
-        ampliada ? "rgba(255, 248, 228, 0.52)" : "#fcf6e8",
-        ampliada ? "#9c7c46" : "#1b3346",
-        ampliada ? 1.5 : 2.2,
-      );
-      if (ampliada) continue;
-      const centro = centroPoligono(poligono);
-      contexto.fillStyle = "#172c3d";
-      contexto.fillText(numero, centro[0], centro[1]);
-    }
-
-    // Refuerzo del contorno exterior.
-    trazar(contexto, p.contorno);
-    contexto.strokeStyle = "#8d8069";
-    contexto.lineWidth = grosorVisible(contexto, 1.4);
-    contexto.stroke();
-
-    if (ampliada) return;
-
-    // Rótulos del modo croquis plano.
-    contexto.textAlign = "center";
-    contexto.textBaseline = "middle";
-
-    contexto.font = "bold 20px sans-serif";
-    contexto.fillStyle = "#526c4b";
-    contexto.fillText("NO", 252, 224);
-
-    contexto.font = "bold 12px sans-serif";
-    contexto.fillStyle = "#172c3d";
-    contexto.fillText("Banesco", 499, 122);
-    contexto.fillText("CDE", 608, 138);
-    contexto.font = "12px sans-serif";
-    contexto.fillText("Cantina", 608, 154);
-
-    contexto.font = "bold 12px sans-serif";
-    etiquetaConFondo(contexto, "Plataforma", 364, 342, 74, "#153e75");
-    etiquetaConFondo(contexto, "Escaleras", 336, 376, 68, "#8b2626");
-    etiquetaConFondo(contexto, "Rampa", 494, 382, 54, "#284b3a");
-
-    contexto.font = "bold 13px sans-serif";
-    contexto.fillStyle = "#172c3d";
-    contexto.fillText("Planta baja", 618, 250);
-    contexto.font = "11px sans-serif";
-    contexto.fillStyle = "#486358";
-    contexto.fillText("Nivel de suelo", 618, 266);
-
-    contexto.font = "bold 13px sans-serif";
-    contexto.fillStyle = "#172c3d";
-    contexto.fillText("Baños", 560, 444);
-    contexto.font = "bold 18px sans-serif";
-    contexto.fillStyle = "#1e4e79";
-    contexto.fillText("B", 560, 470);
-
-    dibujarLeyendaCasaEstudiante(contexto);
+    // Orden exacto de profundidad (del fondo hacia el frente).
+    dibujarSalonClases(contexto);
+    dibujarEstudioRadio(contexto);
+    dibujarCabinaControl(contexto);
+    dibujarPasilloPrincipalSeguro(contexto);
+    dibujarVestibulo(contexto);
   } finally {
     contexto.restore();
   }
 }
 
-// Dibuja los escritorios de Comunicación Social.
+// Mantenemos referencia segura para no disparar advertencias si se desactiva el diorama.
+void dibujarPasilloPrincipal;
+
+// La maqueta isométrica de recursosGraficos es el único escenario visual de Casa del Estudiante.
+function dibujarPlantaCasaEstudiante(
+  contexto: CanvasRenderingContext2D,
+  escena: EscenaSala,
+  ampliada = false,
+): void {
+  dibujarTexturaSuelo(contexto);
+  if (ampliada) return;
+  void escena;
+  void plantaCasaEstudiante;
+  void centroPoligono;
+  void polilineaInterlineada;
+}
+
+// Dibuja los escritorios de Comunicación Social (solo modo clásico de respaldo).
 function dibujarDetalle(
   contexto: CanvasRenderingContext2D,
   zona: ZonaEscena,
@@ -712,7 +1556,7 @@ function dibujarDetalle(
   }
 }
 
-// Coloca equipos de transmisión sobre las paredes para distinguir cabina y estudio.
+// Coloca equipos de transmisión sobre las paredes (solo modo clásico de respaldo).
 function dibujarEquiposComunicacion(contexto: CanvasRenderingContext2D, zona: ZonaEscena): void {
   if (zona.id === "cabina") {
     const x = zona.x + zona.ancho - 115;
@@ -737,7 +1581,36 @@ function dibujarEquiposComunicacion(contexto: CanvasRenderingContext2D, zona: Zo
   }
 }
 
-// Pinta una sala asignada: título, rincones y el nombre de cada uno.
+// Levanta una pared desde el borde del plano (modo clásico de respaldo).
+function pintarPared(
+  contexto: CanvasRenderingContext2D,
+  desde: VerticeSala,
+  hasta: VerticeSala,
+  altura: number,
+  color: string,
+): void {
+  const pared = [desde, hasta, [hasta[0], hasta[1] - altura], [desde[0], desde[1] - altura]] as const;
+  contexto.save();
+  contexto.shadowColor = "#24352855";
+  contexto.shadowBlur = 12;
+  contexto.shadowOffsetY = 7;
+  const gradiente = gradienteLineal(contexto, [0, desde[1] - altura], [0, desde[1]], [
+    [0, color],
+    [1, "#857663"],
+  ]);
+  pintarFigura(contexto, pared, gradiente, "#756b59", 1.5);
+  contexto.restore();
+  contexto.save();
+  contexto.strokeStyle = "#fff5dc";
+  contexto.lineWidth = 3;
+  segmento(contexto, [desde[0], desde[1] - altura], [hasta[0], hasta[1] - altura]);
+  contexto.strokeStyle = "#8c806a";
+  contexto.lineWidth = 1;
+  segmento(contexto, desde, hasta);
+  contexto.restore();
+}
+
+// Pinta una sala asignada.
 export function dibujarEscena(
   contexto: CanvasRenderingContext2D,
   escena: EscenaSala,
@@ -748,9 +1621,20 @@ export function dibujarEscena(
     dibujarPlantaCasaEstudiante(contexto, escena, casaAmpliada);
     return;
   }
+
+  if (escena.salaId === "comunicacionSocial" && USAR_DIORAMA_HABBO_COMUNICACION) {
+    dibujarDioramaComunicacionSocial(contexto, escena);
+    return;
+  }
+
   contexto.save();
   try {
-    contexto.fillStyle = "#bdd7c0";
+    const ambiente = gradienteLineal(contexto, [0, 0], [escena.ancho, escena.alto], [
+      [0, "#ccd8c8"],
+      [0.55, "#a9b8a8"],
+      [1, "#7f9285"],
+    ]);
+    contexto.fillStyle = ambiente;
     contexto.fillRect(0, 0, escena.ancho, escena.alto);
     contexto.fillStyle = "#172c3d";
     contexto.font = "16px sans-serif";
@@ -762,21 +1646,29 @@ export function dibujarEscena(
     contexto.lineWidth = 2;
     contexto.font = "14px sans-serif";
     for (const zona of escena.zonas) {
-      contexto.fillStyle = colorZona[zona.id as "redaccion" | "cabina" | "estudio"];
+      contexto.save();
+      contexto.shadowColor = "#1c2a2855";
+      contexto.shadowBlur = 18;
+      contexto.shadowOffsetY = 9;
+      const [tonoClaro, tonoSombra] = colorZona[zona.id as "redaccion" | "cabina" | "estudio"];
+      const piso = gradienteLineal(contexto, [zona.x, zona.y], [zona.x + zona.ancho, zona.y + zona.alto], [
+        [0, tonoClaro],
+        [1, tonoSombra],
+      ]);
+      contexto.fillStyle = piso;
       contexto.fillRect(zona.x, zona.y, zona.ancho, zona.alto);
+      contexto.restore();
+
       contexto.save();
       trazar(contexto, [
         [zona.x, zona.y], [zona.x + zona.ancho, zona.y],
         [zona.x + zona.ancho, zona.y + zona.alto], [zona.x, zona.y + zona.alto],
       ]);
       contexto.clip();
-      contexto.strokeStyle = "#d5c8ae";
+      contexto.strokeStyle = "#fff8e51c";
       contexto.lineWidth = 1;
-      for (let desplazamiento = -zona.alto * 2; desplazamiento < zona.ancho + zona.alto * 2; desplazamiento += 48) {
-        const x = zona.x + desplazamiento;
-        segmento(contexto, [x, zona.y], [x + zona.alto * 2, zona.y + zona.alto]);
-        segmento(contexto, [x, zona.y], [x - zona.alto * 2, zona.y + zona.alto]);
-      }
+      for (let x = zona.x + 32; x < zona.x + zona.ancho; x += 64) segmento(contexto, [x, zona.y], [x, zona.y + zona.alto]);
+      for (let y = zona.y + 32; y < zona.y + zona.alto; y += 48) segmento(contexto, [zona.x, y], [zona.x + zona.ancho, y]);
       contexto.restore();
       if (!sueloProyectado) {
         pintarPared(contexto, [zona.x, zona.y + 32], [zona.x + zona.ancho, zona.y + 32], 30, "#e9dcc1");
@@ -785,9 +1677,12 @@ export function dibujarEscena(
         contexto.fillStyle = "#f5f1df";
         contexto.fillRect(zona.x + 37, zona.y + 8, 3, 16);
       }
-      contexto.strokeStyle = "#a89a80";
-      contexto.lineWidth = 2;
+      contexto.strokeStyle = "#625d5055";
+      contexto.lineWidth = 3;
       contexto.strokeRect(zona.x, zona.y, zona.ancho, zona.alto);
+      contexto.strokeStyle = "#fff7e477";
+      contexto.lineWidth = 1;
+      contexto.strokeRect(zona.x + 2, zona.y + 2, zona.ancho - 4, zona.alto - 4);
       if (recursosGraficosListos()) dibujarEquiposComunicacion(contexto, zona);
       else dibujarDetalle(contexto, zona);
       contexto.fillStyle = "#172c3d";
@@ -798,8 +1693,10 @@ export function dibujarEscena(
   }
 }
 
-// Levanta paredes verticales desde el suelo inclinado y mantiene legibles los nombres de cada zona.
+// En modo diorama Habbo las paredes ya están integradas con su perspectiva exacta.
 export function dibujarParedesComunicacion(contexto: CanvasRenderingContext2D, escena: EscenaSala): void {
+  if (USAR_DIORAMA_HABBO_COMUNICACION) return;
+
   contexto.save();
   contexto.textAlign = "center";
   contexto.textBaseline = "middle";
@@ -807,19 +1704,26 @@ export function dibujarParedesComunicacion(contexto: CanvasRenderingContext2D, e
   for (const zona of escena.zonas) {
     const inicio = proyectarPuntoSala({ x: zona.x, y: zona.y + 24 });
     const fin = proyectarPuntoSala({ x: zona.x + zona.ancho, y: zona.y + 24 });
-    pintarPared(contexto, [inicio.x, inicio.y], [fin.x, fin.y], 26, "#e9dcc1");
+    pintarPared(contexto, [inicio.x, inicio.y], [fin.x, fin.y], 34, "#e8dfcc");
+    const ventanaDesde = proyectarPuntoSala({ x: zona.x + 22, y: zona.y + 23 });
+    const ventanaHasta = proyectarPuntoSala({ x: zona.x + Math.min(zona.ancho - 22, 118), y: zona.y + 23 });
+    const ventanaArribaDesde = { x: ventanaDesde.x, y: ventanaDesde.y - 21 };
+    const ventanaArribaHasta = { x: ventanaHasta.x, y: ventanaHasta.y - 21 };
+    pintarFigura(contexto, [
+      [ventanaDesde.x, ventanaDesde.y - 5],
+      [ventanaHasta.x, ventanaHasta.y - 5],
+      [ventanaArribaHasta.x, ventanaArribaHasta.y],
+      [ventanaArribaDesde.x, ventanaArribaDesde.y],
+    ], "#78aeb3", "#5a6e68", 1.5);
+    segmento(contexto, [ventanaDesde.x, ventanaDesde.y - 4], [ventanaArribaDesde.x, ventanaArribaDesde.y + 2]);
     const centro = proyectarPuntoSala({ x: zona.x + zona.ancho / 2, y: zona.y + 24 });
     contexto.fillStyle = "#354c4b";
     contexto.fillText(zona.nombre, centro.x, centro.y - 13);
-    contexto.fillStyle = "#87bbb5";
-    contexto.fillRect(inicio.x + 14, inicio.y - 20, 24, 12);
-    contexto.fillStyle = "#f5f1df";
-    contexto.fillRect(inicio.x + 25, inicio.y - 20, 2, 12);
   }
   contexto.restore();
 }
 
-// Muestra la redacción, la cabina y el estudio de Comunicación Social.
+// Muestra la Escuela de Comunicación Social en vista isométrica estilo Habbo.
 export function dibujarComunicacionSocial(
   contexto: CanvasRenderingContext2D,
 ): void {
